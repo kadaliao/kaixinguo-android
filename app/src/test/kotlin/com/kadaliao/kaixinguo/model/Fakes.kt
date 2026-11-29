@@ -25,11 +25,13 @@ import dev.openhongguo.Stream
 import dev.openhongguo.Suggestion
 import kotlinx.coroutines.CoroutineScope
 import java.io.File
+import java.io.IOException
 import java.nio.file.Files
 
 /** FakeCatalog answers from what a test gives it, without the network. */
 class FakeCatalog : Catalog {
     val discoverPages = HashMap<String, Page<SeriesSummary>>() // by cursor
+    var discoverError: IOException? = null
     val series = HashMap<String, Series>()
     val episodes = HashMap<String, List<Episode>>()
     val albums = HashMap<String, Album>()
@@ -40,6 +42,7 @@ class FakeCatalog : Catalog {
 
     override suspend fun discover(options: DiscoverOptions): Page<SeriesSummary> {
         calls += "discover:${options.cursor.orEmpty()}"
+        discoverError?.let { throw it }
         return discoverPages[options.cursor.orEmpty()] ?: Page()
     }
 

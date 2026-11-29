@@ -207,12 +207,12 @@ fun FeedGrid(
     feed: Feed,
     empty: String,
     refresh: (suspend () -> Unit)? = null,
+    state: LazyGridState = rememberLazyGridState(),
     header: (@Composable () -> Unit)? = null,
 ) {
     LaunchedEffect(feed) {
         if (!feed.started) feed.loadMore()
     }
-    val state = rememberLazyGridState()
     LaunchedEffect(state, feed) {
         snapshotFlow {
             val info = state.layoutInfo

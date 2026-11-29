@@ -46,11 +46,14 @@ class Feed(
     /** Sorts the cards after each page, when set. */
     internal var order: ((List<Card>) -> List<Card>)? = null
 
-    internal fun add(p: FeedPage) {
+    internal fun add(p: FeedPage, merging: Boolean = false) {
         var incoming = p.cards
-        if (stale) {
-            // Fresh series first, then those of the cache, so the grid
-            // never shrinks under the viewer.
+        if (merging) {
+            val (unseen, repeated) = incoming.partition { it.id !in seen }
+            incoming = unseen + repeated
+        }
+        if (stale || merging) {
+            // Keep the older cards after the fresh page so the grid never shrinks.
             incoming = incoming + cards
             cards = emptyList()
             seen = HashSet()
@@ -152,8 +155,8 @@ class Feed(
 
     /**
      * Fetches the first page again, as the viewer pulls the grid down.
-     * Merging keeps the cards there are after the fresh ones; else the
-     * fresh page replaces them.
+     * Merging puts unseen series first, keeping the rest of the page ahead
+     * of older cards. Otherwise the fresh page replaces the grid.
      */
     suspend fun refresh(merging: Boolean) {
         val fetch = fetch ?: return
@@ -164,15 +167,13 @@ class Feed(
             val had = cards.isNotEmpty()
             val oldCursor = cursor
             val oldMore = more
-            if (merging) {
-                stale = true
-            } else {
+            if (!merging) {
                 cards = emptyList()
                 seen = HashSet()
             }
             error = null
             tries = 0
-            add(p)
+            add(p, merging)
             if (merging && had) {
                 // The grid goes on from where it had got to, not from the
                 // fresh page's second.

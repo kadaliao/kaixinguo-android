@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
@@ -87,9 +88,16 @@ fun DiscoverScreen() {
     val upToRefresh = if (!tv) Modifier else Modifier.focusProperties {
         onExit = { if (requestedFocusDirection == FocusDirection.Up) runCatching { refreshButton.requestFocus() } }
     }.focusGroup()
-    Page("推荐", actions = { if (tv) RefreshButton(model.home, Modifier.focusRequester(refreshButton)) { model.home.refresh(merging = true) } }) {
+    val grid = rememberLazyGridState()
+    val refresh: suspend () -> Unit = {
+        val first = model.home.cards.firstOrNull()?.id
+        model.home.refresh(merging = true)
+        // The grid would otherwise follow the old first poster by its key.
+        if (model.home.cards.firstOrNull()?.id != first) grid.requestScrollToItem(0)
+    }
+    Page("推荐", actions = { if (tv) RefreshButton(model.home, Modifier.focusRequester(refreshButton), refresh) }) {
         Box(upToRefresh.fillMaxSize()) {
-            FeedGrid(model.home, "暂时没有推荐", refresh = { model.home.refresh(merging = true) })
+            FeedGrid(model.home, "暂时没有推荐", refresh = refresh, state = grid)
         }
     }
 }

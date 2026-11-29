@@ -87,13 +87,13 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.FastForward
 import androidx.compose.material.icons.filled.Fullscreen
 import androidx.compose.material.icons.filled.FullscreenExit
-import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.HighQuality
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.LockOpen
 import androidx.compose.material.icons.filled.MoreHoriz
+import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PhoneAndroid
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.ScreenRotation
@@ -106,6 +106,7 @@ import androidx.compose.material.icons.filled.Subtitles
 import androidx.compose.material.icons.filled.Tv
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.StarOutline
+import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
@@ -114,12 +115,14 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
@@ -232,16 +235,13 @@ fun PlayerScreen(inPip: Boolean) {
     val tv = isTv()
     var fullScreen by remember { mutableStateOf(false) }
     val sidePanel = panel && !fullScreen
-    var showEpisodes by remember { mutableStateOf(false) }
+    var showEpisodes by remember(panel) { mutableStateOf(false) }
     var searching by remember { mutableStateOf(false) }
     var resumeAfterSearch by remember { mutableStateOf(false) }
     val hud = remember { PlayerHud() }
-    // Touches can be locked out while the video fills the screen: a phone on
-    // its side, or a tablet with the episodes put away. The lock lifts as
-    // that ends, in picture in picture, and as the episode fails, for its
-    // buttons to work; a remote or a keyboard is no hand on the screen.
-    val lockable = !tv && !inPip && (landscape || (panel && fullScreen)) && player.state !is PlayerState.Failed
-    LaunchedEffect(lockable) { if (!lockable) hud.locked = false }
+    // Turning a phone, showing the episodes, entering picture in picture or needing to retry releases the touch lock.
+    val lockable = !tv && !inPip && !sidePanel && !showEpisodes && player.state !is PlayerState.Failed
+    LaunchedEffect(lockable, landscape) { hud.locked = false }
     val rotation = rememberRotation()
     val brightness = rememberBrightness()
     // The little window shows at the screen's own brightness.
@@ -318,16 +318,12 @@ fun PlayerScreen(inPip: Boolean) {
                 // One layout for all, so the video keeps its place, and its
                 // surface, as the device turns or picture in picture starts.
                 Row(Modifier.fillMaxSize()) {
-                    Column(Modifier.weight(1f).fillMaxHeight()) {
-                        VideoArea(
-                            hud, brightness, edge = landscape || panel, chrome = !inPip, rotation = rotation.takeUnless { tv }, landscape = landscape,
-                            fullScreen = fullScreen.takeIf { panel }, toggleFullScreen = { fullScreen = !fullScreen }, touchLock = lockable,
-                            search = ::openSearch, video = keys, modifier = Modifier.weight(1f).fillMaxWidth(),
-                        )
-                        if (!inPip && !landscape && !panel) {
-                            Chrome(hud, tapToShow = true) { EpisodeBar { showEpisodes = true } }
-                        }
-                    }
+                    VideoArea(
+                        hud, brightness, chrome = !inPip, rotation = rotation.takeUnless { tv }, landscape = landscape,
+                        fullScreen = fullScreen.takeIf { panel }, toggleFullScreen = { fullScreen = !fullScreen }, touchLock = lockable,
+                        openEpisodes = { showEpisodes = true }.takeIf { !panel && !tv },
+                        search = ::openSearch, video = keys, modifier = Modifier.weight(1f).fillMaxHeight(),
+                    )
                     if (!inPip && sidePanel) {
                         EpisodePanel(
                             Modifier.width(320.dp).fillMaxHeight().background(Color(0xFF171717))
@@ -347,7 +343,12 @@ fun PlayerScreen(inPip: Boolean) {
             }
         }
         if (showEpisodes && !inPip) {
-            ModalBottomSheet(onDismissRequest = { showEpisodes = false }, containerColor = Color(0xFF171717)) {
+            ModalBottomSheet(
+                onDismissRequest = { showEpisodes = false },
+                sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = landscape),
+                dragHandle = if (landscape) null else ({ BottomSheetDefaults.DragHandle() }),
+                containerColor = Color(0xFF171717),
+            ) {
                 EpisodePanel(Modifier.fillMaxHeight(0.85f)) { showEpisodes = false }
             }
         }
@@ -669,8 +670,8 @@ private val shadowed = TextStyle(shadow = Shadow(Color.Black.copy(alpha = 0.4f),
 /**
  * VideoArea is the video and what lies over it: what plays and how fast at
  * the top, how far it has got at the bottom, and what a press, a pause or a
- * failure shows. The video goes up under the status bar; `edge` says it
- * goes down to the bottom of the screen too, with no episode bar below.
+ * failure shows. On phones `openEpisodes` opens the sheet from the controls
+ * below the progress bar.
  * `video` takes a remote's focus back down to the video from the top bar.
  * `fullScreen` is whether the episodes beside the video are put away, on
  * a tablet or a TV; null where there are none beside it to put away.
@@ -681,13 +682,13 @@ private val shadowed = TextStyle(shadow = Shadow(Color.Black.copy(alpha = 0.4f),
 private fun VideoArea(
     hud: PlayerHud,
     brightness: Brightness?,
-    edge: Boolean,
     chrome: Boolean,
     rotation: Rotation?,
     landscape: Boolean,
     fullScreen: Boolean?,
     toggleFullScreen: () -> Unit,
     touchLock: Boolean,
+    openEpisodes: (() -> Unit)?,
     search: () -> Unit,
     video: FocusRequester,
     modifier: Modifier,
@@ -709,17 +710,7 @@ private fun VideoArea(
             Chrome(hud) { TopBar(hud, rotation, landscape, fullScreen, toggleFullScreen, search, video) }
             SpeedHint(hud)
             Spacer(Modifier.weight(1f))
-            // With nothing under the video, the bar keeps clear of the system's.
-            Chrome(hud) {
-                ProgressBar(
-                    hud,
-                    if (edge) {
-                        Modifier.windowInsetsPadding(navigationBars().union(WindowInsets.displayCutout).only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom))
-                    } else {
-                        Modifier
-                    },
-                )
-            }
+            Chrome(hud) { ProgressBar(hud, openEpisodes) }
         }
         if (touchLock) {
             TouchLock(
@@ -757,11 +748,10 @@ private fun TouchLock(hud: PlayerHud, modifier: Modifier) {
 /**
  * Chrome shows the controls in it, or fades them, as [PlayerHud.controls]
  * says, keeping their place so that nothing else moves. Faded, they are
- * gone, and touches where they were go to the video; `tapToShow`, off the
- * video, a tap there brings them back.
+ * gone, and touches where they were go to the video.
  */
 @Composable
-private fun Chrome(hud: PlayerHud, tapToShow: Boolean = false, content: @Composable () -> Unit) {
+private fun Chrome(hud: PlayerHud, content: @Composable () -> Unit) {
     val shown = hud.controls
     val alpha = animateFloatAsState(if (shown) 1f else 0f, tween(if (shown) 200 else 300), label = "chrome")
     val gone by remember { derivedStateOf { !hud.controls && alpha.value == 0f } }
@@ -774,7 +764,7 @@ private fun Chrome(hud: PlayerHud, tapToShow: Boolean = false, content: @Composa
     ) {
         if (!gone) content()
         // While they fade, a tap on them brings them back rather than doing what they do.
-        if (!shown && (tapToShow || !gone)) {
+        if (!shown && !gone) {
             Box(
                 Modifier.matchParentSize().pointerInput(Unit) {
                     awaitEachGesture {
@@ -1481,15 +1471,13 @@ private fun sleepLine(player: Player): String = when (player.sleep) {
 }
 
 /** Seconds as minutes and seconds: 1:05. */
-private fun clock(s: Double): String {
-    if (!s.isFinite() || s <= 0) return "0:00"
-    val n = s.toInt()
-    return "%d:%02d".format(n / 60, n % 60)
-}
+private fun clock(seconds: Int): String = "%d:%02d".format(seconds / 60, seconds % 60)
+
+private val controlsShade = Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.75f)))
 
 /** ProgressBar is how far the episode has got, along the bottom of the video; dragging along it moves there. */
 @Composable
-private fun ProgressBar(hud: PlayerHud, modifier: Modifier) {
+private fun ProgressBar(hud: PlayerHud, openEpisodes: (() -> Unit)?) {
     val video = LocalModel.current.player.video
     var dragged by remember { mutableStateOf<Float?>(null) } // where a drag is, as a fraction
     var at by remember { mutableDoubleStateOf(0.0) }
@@ -1500,15 +1488,21 @@ private fun ProgressBar(hud: PlayerHud, modifier: Modifier) {
             val d = video.duration
             total = if (d.isFinite() && d > 0) d else 0.0
             val t = video.position
-            at = if (total > 0 && t.isFinite()) (t / total).coerceIn(0.0, 1.0) else 0.0
+            at = if (t.isFinite()) t.coerceIn(0.0, total) else 0.0
             delay(250)
         }
     }
-    val shown = dragged ?: at.toFloat()
-    Column(modifier.fillMaxWidth().padding(horizontal = 12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        dragged?.let { f ->
+    val elapsed = dragged?.let { it * total } ?: at
+    val shown = if (total > 0) (elapsed / total).toFloat() else 0f
+    val background = if (openEpisodes == null) Modifier else Modifier.background(controlsShade)
+    Column(
+        background.fillMaxWidth().windowInsetsPadding(navigationBars().union(WindowInsets.displayCutout).only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom))
+            .padding(horizontal = 12.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        if (openEpisodes == null && dragged != null) {
             Text(
-                "${clock(f * total)} / ${clock(total)}",
+                "${clock(elapsed.toInt())} / ${clock(total.toInt())}",
                 color = Color.White,
                 style = MaterialTheme.typography.bodyMedium,
                 fontWeight = FontWeight.SemiBold,
@@ -1555,6 +1549,7 @@ private fun ProgressBar(hud: PlayerHud, modifier: Modifier) {
             drawRoundRect(Color.White.copy(alpha = 0.9f), Offset(0f, y - h / 2), Size(w * shown, h), CornerRadius(h / 2))
             drawCircle(Color.White, knob / 2, Offset((w * shown).coerceIn(knob / 2, w - knob / 2), y))
         }
+        if (openEpisodes != null) PlaybackControls(hud, elapsed.toInt(), total.toInt(), openEpisodes)
     }
 }
 
@@ -1672,21 +1667,25 @@ private fun SwipeHint(locked: Boolean, swiped: Boolean, base: Float) {
 
 // MARK: - Under and beside the video
 
-/** EpisodeBar opens the episodes, under the video on phones. */
+/** Phones show the playback buttons and the time under the seek bar in either orientation. */
 @Composable
-private fun EpisodeBar(open: () -> Unit) {
-    val total = LocalModel.current.player.page?.episodes?.size ?: 0
-    Row(
-        Modifier.windowInsetsPadding(navigationBars()).padding(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 4.dp)
-            .fillMaxWidth().height(44.dp).clip(MaterialTheme.shapes.medium).background(Color(0xFF262626))
-            .clickable(onClick = open).padding(horizontal = 16.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Icon(Icons.Filled.GridView, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
-        Spacer(Modifier.width(8.dp))
-        Text(if (total > 0) "选集 · 全 $total 集" else "选集", color = Color.White, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
-        Spacer(Modifier.weight(1f))
-        Icon(Icons.Filled.KeyboardArrowUp, contentDescription = null, tint = Color.White)
+private fun PlaybackControls(hud: PlayerHud, elapsed: Int, total: Int, openEpisodes: () -> Unit) {
+    val player = LocalModel.current.player
+    val ready = player.state == PlayerState.Playing || player.state == PlayerState.Buffering
+    val paused = !ready || player.paused
+    val colors = IconButtonDefaults.iconButtonColors(contentColor = Color.White, disabledContentColor = Color.White.copy(alpha = 0.38f))
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        IconButton(onClick = { player.step(-1); hud.poke() }, enabled = player.hasPrevious, colors = colors) {
+            Icon(Icons.Filled.SkipPrevious, contentDescription = "上一集")
+        }
+        IconButton(onClick = { player.togglePause(); hud.poke() }, enabled = ready, colors = colors) {
+            Icon(if (paused) Icons.Filled.PlayArrow else Icons.Filled.Pause, contentDescription = if (paused) "播放" else "暂停")
+        }
+        IconButton(onClick = { player.step(1); hud.poke() }, enabled = player.hasNext, colors = colors) {
+            Icon(Icons.Filled.SkipNext, contentDescription = "下一集")
+        }
+        Text("${clock(elapsed)} / ${clock(total)}", Modifier.weight(1f), color = Color.White, style = MaterialTheme.typography.bodySmall)
+        TextButton(onClick = openEpisodes) { Text("选集", color = Color.White) }
     }
 }
 

@@ -535,29 +535,61 @@ class CatalogTest {
         assertFalse(p.wide)
     }
 
-    /** Pulling the recommendations down puts the fresh ones first and goes on from where the grid had got to. */
+    private fun recommendations(vararg ids: String, cursor: String = "") = Page(
+        items = ids.map { SeriesSummary(id = it, title = it) }, cursor = cursor, hasMore = cursor.isNotEmpty(),
+    )
+
+    /** A refresh puts unseen series ahead of repeats and keeps the cursor reached before the refresh. */
     @Test
     fun mergingRefreshKeepsItsPlace() = runTest {
-        var calls = 0
-        val f = Feed(backgroundScope) { cursor ->
-            calls++
-            when (cursor) {
-                "" -> FeedPage(listOf(Card("r$calls", "新$calls")), "p2", more = true)
-                "p2" -> FeedPage(listOf(Card("b", "B")), "p3", more = true)
-                else -> FeedPage(listOf(Card("c", "C")), "p4", more = true)
-            }
-        }
-        f.loadMore()
+        val catalog = FakeCatalog()
+        val home = testModel(backgroundScope, catalog).home
+        catalog.discoverPages[""] = recommendations("a", "b", cursor = "p2")
+        catalog.discoverPages["p2"] = recommendations("c", "d", cursor = "p3")
+        catalog.discoverPages["p3"] = recommendations("x", "e")
+        home.loadMore()
         runCurrent()
-        f.loadMore()
+        home.loadMore()
         runCurrent()
-        assertEquals(2, f.cards.size)
-        f.refresh(merging = true)
-        assertEquals(listOf("r3", "r1", "b"), f.cards.map { it.id })
-        f.loadMore()
+
+        catalog.discoverPages[""] = recommendations("c", "y", "b", "x", "y", "c")
+        home.refresh(merging = true)
+        assertEquals(listOf("y", "x", "c", "b", "a", "d"), home.cards.map { it.id })
+        assertTrue(home.more)
+        home.loadMore()
         runCurrent()
-        assertEquals("c", f.cards.last().id) // the third page, not the second again
-        assertTrue(f.more)
+        assertEquals("discover:p3", catalog.calls.last())
+        assertEquals(listOf("y", "x", "c", "b", "a", "d", "e"), home.cards.map { it.id })
+        assertFalse(home.more)
+    }
+
+    /** A failed refresh keeps the grid, and a first page of repeats can still update its cards. */
+    @Test
+    fun mergingRefreshAfterFailureWithOnlyRepeats() = runTest {
+        val catalog = FakeCatalog()
+        val home = testModel(backgroundScope, catalog).home
+        catalog.discoverPages[""] = recommendations("a", "b", "c")
+        home.loadMore()
+        runCurrent()
+
+        val before = home.cards
+        catalog.discoverError = IOException("timed out")
+        home.refresh(merging = true)
+        assertEquals(before, home.cards)
+        assertNotNull(home.error)
+        assertFalse(home.loading)
+        assertFalse(home.more)
+
+        catalog.discoverError = null
+        catalog.discoverPages[""] = Page(
+            items = listOf(SeriesSummary(id = "b", title = "更新"), SeriesSummary(id = "a", title = "a")),
+            cursor = "p2", hasMore = true,
+        )
+        home.refresh(merging = true)
+        assertNull(home.error)
+        assertEquals(listOf("b", "a", "c"), home.cards.map { it.id })
+        assertEquals("更新", home.cards.first().title)
+        assertFalse(home.more)
     }
 
     /** A TV's refresh button pressed again while a refresh is on its way asks for the first page only once. */
