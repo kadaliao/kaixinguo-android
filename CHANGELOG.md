@@ -12,6 +12,8 @@
 
 - 手动刷新推荐时，新出现在列表里的剧优先排到前面
 
+## [0.9.1] - 2026-11-29
+
 ### 修复
 
 - 首页上的一些短剧（多是漫剧，比如「皓首问道之百岁登仙路」）用完整剧名搜不到，只显示「没有找到」：红果搜索的「剧集」分类里压根没有这些剧。现在「剧集」里搜不到时，会再去「综合」里找
@@ -152,7 +154,8 @@
 - 投屏只能用系统的屏幕镜像
 - HarmonyOS NEXT（纯血鸿蒙）不能直接安装 APK
 
-[未发布]: https://github.com/kadaliao/kaixinguo-android/compare/v0.9.0...HEAD
+[未发布]: https://github.com/kadaliao/kaixinguo-android/compare/v0.9.1...HEAD
+[0.9.1]: https://github.com/kadaliao/kaixinguo-android/compare/v0.9.0...v0.9.1
 [0.9.0]: https://github.com/kadaliao/kaixinguo-android/compare/v0.8.0...v0.9.0
 [0.8.0]: https://github.com/kadaliao/kaixinguo-android/compare/v0.7.0...v0.8.0
 [0.7.0]: https://github.com/kadaliao/kaixinguo-android/compare/v0.6.0...v0.7.0
