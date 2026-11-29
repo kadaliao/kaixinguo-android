@@ -459,19 +459,29 @@ class AppModel(
             out
         }
 
+        /** Begins the cursors of a search that reads the 综合 tab, so its next page reads that tab too. */
+        internal const val MIXED_CURSOR = "综合:"
+
         internal suspend fun search(catalog: Catalog, q: String, cursor: String): FeedPage {
-            val limited = { e: Throwable -> isCode(e, ErrorCode.ANONYMOUS_LIMITED, ErrorCode.END_OF_LIST) }
+            suspend fun read(tab: String?, cursor: String): Page<SeriesSummary> =
+                attempt { catalog.search(q, SearchOptions(cursor = cursor, pageSize = 20, tab = tab)) }.getOrElse { e ->
+                    if (isCode(e, ErrorCode.ANONYMOUS_LIMITED, ErrorCode.END_OF_LIST)) Page() else throw e // nothing found
+                }
             // The 剧集 tab lists each season of a series; 综合 shows its first
-            // season alone, among clips.
-            val first = attempt { catalog.search(q, SearchOptions(cursor = cursor, pageSize = 20, tab = "剧集")) }
-            val r: Page<SeriesSummary> = first.getOrElse { e ->
-                if (limited(e)) return FeedPage() // nothing found
-                attempt { catalog.search(q, SearchOptions(cursor = cursor, pageSize = 20)) }.getOrElse { e2 ->
-                    if (limited(e2)) return FeedPage()
-                    throw e2
+            // season alone, among clips. Some series, motion comics among
+            // them, the 剧集 tab never lists, though 综合 finds them by their
+            // title: a search 剧集 finds nothing for, or fails, reads 综合.
+            var mixed = cursor.startsWith(MIXED_CURSOR)
+            val r: Page<SeriesSummary> = when {
+                mixed -> read(null, cursor.removePrefix(MIXED_CURSOR))
+                cursor.isNotEmpty() -> read("剧集", cursor)
+                else -> attempt { read("剧集", "") }.getOrNull()?.takeIf { it.items.isNotEmpty() } ?: run {
+                    mixed = true
+                    read(null, "")
                 }
             }
-            val out = FeedPage(r.items.map(Card::of), r.cursor, r.hasMore && r.items.isNotEmpty())
+            val next = if (mixed && r.cursor.isNotEmpty()) MIXED_CURSOR + r.cursor else r.cursor
+            val out = FeedPage(r.items.map(Card::of), next, r.hasMore && r.items.isNotEmpty())
             // Search results come without covers: read them from the details.
             val missing = r.items.filter { it.coverUrl.isEmpty() }.map { it.id }
             if (missing.isNotEmpty()) {
