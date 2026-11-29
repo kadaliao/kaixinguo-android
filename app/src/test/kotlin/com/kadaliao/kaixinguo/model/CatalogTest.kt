@@ -213,7 +213,59 @@ class CatalogTest {
     fun searchFindsNothing() = runTest {
         val catalog = FakeCatalog()
         catalog.search = { _, _ -> throw OpenhongguoException(ErrorCode.ANONYMOUS_LIMITED, "") }
-        assertTrue(AppModel.search(catalog, "无", "").cards.isEmpty())
+        val page = AppModel.search(catalog, "无", "")
+        assertTrue(page.cards.isEmpty())
+        assertFalse(page.more)
+        assertEquals(listOf("search:无:剧集", "search:无:"), catalog.calls)
+    }
+
+    /**
+     * A series the 剧集 tab never lists, as some motion comics are, is found
+     * in 综合, and the next page reads 综合 too.
+     */
+    @Test
+    fun searchFindsWhatSeasonsTabMisses() = runTest {
+        val catalog = FakeCatalog()
+        val cursors = ArrayList<String>()
+        catalog.search = { _, o ->
+            cursors += o.cursor.orEmpty()
+            if (o.tab == "剧集") throw OpenhongguoException(ErrorCode.ANONYMOUS_LIMITED, "")
+            if (o.cursor == "6") {
+                Page(items = listOf(SeriesSummary(id = "2", title = "灵葫仙缘：凡夫问道")))
+            } else {
+                Page(items = listOf(SeriesSummary(id = "1", title = "皓首问道之百岁登仙路")), cursor = "6", hasMore = true)
+            }
+        }
+        val page = AppModel.search(catalog, "皓首问道之百岁登仙路", "")
+        assertEquals(listOf("1"), page.cards.map { it.id })
+        assertTrue(page.more)
+        assertEquals("综合:6", page.cursor)
+        val next = AppModel.search(catalog, "皓首问道之百岁登仙路", page.cursor)
+        assertEquals(listOf("2"), next.cards.map { it.id })
+        assertFalse(next.more)
+        assertEquals(
+            listOf("search:皓首问道之百岁登仙路:剧集", "search:皓首问道之百岁登仙路:", "search:皓首问道之百岁登仙路:"),
+            catalog.calls,
+        )
+        assertEquals(listOf("", "", "6"), cursors)
+    }
+
+    /** A search that 剧集 found goes on in 剧集, and ends where its pages do. */
+    @Test
+    fun searchGoesOnInSeasonsTab() = runTest {
+        val catalog = FakeCatalog()
+        catalog.search = { _, o ->
+            assertEquals("剧集", o.tab)
+            if (o.cursor == "20") throw OpenhongguoException(ErrorCode.ANONYMOUS_LIMITED, "")
+            Page(items = listOf(SeriesSummary(id = "1", title = "急诊摸鱼王")), cursor = "20", hasMore = true)
+        }
+        val page = AppModel.search(catalog, "急诊摸鱼王", "")
+        assertEquals("20", page.cursor)
+        assertTrue(page.more)
+        val next = AppModel.search(catalog, "急诊摸鱼王", page.cursor)
+        assertTrue(next.cards.isEmpty())
+        assertFalse(next.more)
+        assertEquals(listOf("search:急诊摸鱼王:剧集", "search:急诊摸鱼王:剧集"), catalog.calls)
     }
 
     /**
@@ -242,11 +294,11 @@ class CatalogTest {
         model.searchAgain(" 向北 ")
         runCurrent()
         assertEquals(listOf("1"), f.cards.map { it.id })
-        assertEquals(2, catalog.calls.size)
+        assertEquals(3, catalog.calls.size) // 剧集 and 综合, then 剧集
 
         model.searchAgain("向北")
         runCurrent()
-        assertEquals(2, catalog.calls.size)
+        assertEquals(3, catalog.calls.size)
     }
 
     /** Searching again after a search failed and gave up retrying asks the server again, now. */
