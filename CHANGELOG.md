@@ -4,9 +4,15 @@
 
 ## [未发布]
 
+## [0.11.0] - 2026-11-30
+
 ### 新增
 
-- 手机横竖屏播放时，进度条下方可以开关弹幕、调节滚动速度，下次打开会记住选择。顶栏收起后，弹幕移到屏幕顶部的安全区域
+- 手机横竖屏播放时，进度条下方可以开关弹幕，也可以单独调节弹幕滚动速度（0.75 到 2 倍，共五档）。调节时播放控件会保持可见，下次打开还会记住选择
+
+### 变更
+
+- 顶栏完全收起后，第一行弹幕移到屏幕顶部的安全区域；点一下画面叫出顶栏，弹幕会往下移，给按钮让出位置
 
 ## [0.10.0] - 2026-11-29
 
@@ -161,7 +167,8 @@
 - 投屏只能用系统的屏幕镜像
 - HarmonyOS NEXT（纯血鸿蒙）不能直接安装 APK
 
-[未发布]: https://github.com/kadaliao/kaixinguo-android/compare/v0.10.0...HEAD
+[未发布]: https://github.com/kadaliao/kaixinguo-android/compare/v0.11.0...HEAD
+[0.11.0]: https://github.com/kadaliao/kaixinguo-android/compare/v0.10.0...v0.11.0
 [0.10.0]: https://github.com/kadaliao/kaixinguo-android/compare/v0.9.1...v0.10.0
 [0.9.1]: https://github.com/kadaliao/kaixinguo-android/compare/v0.9.0...v0.9.1
 [0.9.0]: https://github.com/kadaliao/kaixinguo-android/compare/v0.8.0...v0.9.0
