@@ -119,6 +119,7 @@ import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Slider
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -127,6 +128,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -179,6 +181,9 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
@@ -697,20 +702,23 @@ private fun VideoArea(
         VideoSurface(Modifier.fillMaxSize().offset { IntOffset(0, hud.offset.roundToInt()) })
         if (!chrome) return@Box
         CastMark()
-        // Under the controls and below the top bar's row; it goes with the video as a swipe moves it.
+        val shown = hud.controls
+        val alpha = animateFloatAsState(if (shown) 1f else 0f, tween(if (shown) 200 else 300), label = "chrome")
+        val gone by remember { derivedStateOf { !hud.controls && alpha.value == 0f } }
+        // The first lane can use the top bar's row once the buttons have finished fading out.
         DanmakuLayer(
             Modifier.fillMaxSize().offset { IntOffset(0, hud.offset.roundToInt()) }
-                .windowInsetsPadding(statusBars().union(WindowInsets.displayCutout).only(WindowInsetsSides.Top))
-                .padding(top = 52.dp),
+                .windowInsetsPadding(statusBars().union(WindowInsets.displayCutout).only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
+                .offset(y = if (gone) 0.dp else 52.dp).clipToBounds(),
         )
         Gestures(hud, brightness, Modifier.fillMaxSize())
         PauseMark(Modifier.align(Alignment.Center))
         PlayerOverlay()
         Column(Modifier.fillMaxSize()) {
-            Chrome(hud) { TopBar(hud, rotation, landscape, fullScreen, toggleFullScreen, search, video) }
+            Chrome(hud, alpha, gone) { TopBar(hud, rotation, landscape, fullScreen, toggleFullScreen, search, video) }
             SpeedHint(hud)
             Spacer(Modifier.weight(1f))
-            Chrome(hud) { ProgressBar(hud, openEpisodes) }
+            Chrome(hud, alpha, gone) { ProgressBar(hud, openEpisodes) }
         }
         if (touchLock) {
             TouchLock(
@@ -751,10 +759,8 @@ private fun TouchLock(hud: PlayerHud, modifier: Modifier) {
  * gone, and touches where they were go to the video.
  */
 @Composable
-private fun Chrome(hud: PlayerHud, content: @Composable () -> Unit) {
+private fun Chrome(hud: PlayerHud, alpha: State<Float>, gone: Boolean, content: @Composable () -> Unit) {
     val shown = hud.controls
-    val alpha = animateFloatAsState(if (shown) 1f else 0f, tween(if (shown) 200 else 300), label = "chrome")
-    val gone by remember { derivedStateOf { !hud.controls && alpha.value == 0f } }
     var height by remember { mutableIntStateOf(0) }
     val density = LocalDensity.current
     Box(
@@ -1051,7 +1057,7 @@ private fun DanmakuLayer(modifier: Modifier) {
         modifier.drawWithCache {
             val em = danmakuStyle.fontSize.toPx()
             val lane = em * 1.6f
-            val lanes = Lanes(comments, size.width / em)
+            val lanes = Lanes(comments, size.width / em, speed = player.danmakuSpeed)
             val texts = arrayOfNulls<TextLayoutResult>(lanes.flights.size) // each measured as it first shows
             val edge = Stroke(width = 1.dp.toPx(), join = StrokeJoin.Round)
             val edgeColor = Color.Black.copy(alpha = 0.3f)
@@ -1380,12 +1386,7 @@ private fun MoreMenu(hud: PlayerHud, search: (() -> Unit)?) {
                         Entry("清晰度", Icons.Filled.HighQuality, "${player.quality}P") { page = More.QUALITY }
                     }
                     Entry("定时关闭", Icons.Filled.Bedtime, sleepLine(player)) { page = More.SLEEP }
-                    DropdownMenuItem(
-                        text = { Text("弹幕") },
-                        leadingIcon = { Icon(Icons.Filled.Subtitles, contentDescription = null) },
-                        trailingIcon = { Switch(checked = player.showDanmaku, onCheckedChange = null) },
-                        onClick = { player.chooseDanmaku(!player.showDanmaku) },
-                    )
+                    DanmakuSwitch(player)
                     val sp = player.page
                     val series = sp?.series
                     if (sp != null && series != null) {
@@ -1685,7 +1686,45 @@ private fun PlaybackControls(hud: PlayerHud, elapsed: Int, total: Int, openEpiso
             Icon(Icons.Filled.SkipNext, contentDescription = "下一集")
         }
         Text("${clock(elapsed)} / ${clock(total)}", Modifier.weight(1f), color = Color.White, style = MaterialTheme.typography.bodySmall)
+        DanmakuMenu(hud, player)
         TextButton(onClick = openEpisodes) { Text("选集", color = Color.White) }
+    }
+}
+
+@Composable
+private fun DanmakuSwitch(player: Player) {
+    DropdownMenuItem(
+        text = { Text("弹幕") },
+        leadingIcon = { Icon(Icons.Filled.Subtitles, contentDescription = null) },
+        trailingIcon = { Switch(checked = player.showDanmaku, onCheckedChange = null) },
+        modifier = Modifier.semantics { stateDescription = if (player.showDanmaku) "已开启" else "已关闭" },
+        onClick = { player.chooseDanmaku(!player.showDanmaku) },
+    )
+}
+
+@Composable
+private fun DanmakuMenu(hud: PlayerHud, player: Player) {
+    var open by remember { mutableStateOf(false) }
+    HoldsChrome(hud, open)
+    Box {
+        IconButton(onClick = { open = true }) {
+            Icon(Icons.Filled.Subtitles, contentDescription = "弹幕设置", tint = Color.White)
+        }
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }, modifier = Modifier.width(224.dp)) {
+            DanmakuSwitch(player)
+            Column(Modifier.padding(horizontal = 16.dp)) {
+                val speeds = Player.speeds
+                val rate = "${rateText(player.danmakuSpeed)} 倍"
+                Text("滚动速度　$rate", style = MaterialTheme.typography.bodyMedium)
+                Slider(
+                    value = speeds.indexOf(player.danmakuSpeed).toFloat(),
+                    onValueChange = { player.danmakuSpeed = speeds[it.roundToInt()] },
+                    valueRange = 0f..speeds.lastIndex.toFloat(),
+                    steps = speeds.size - 2,
+                    modifier = Modifier.semantics { contentDescription = "弹幕滚动速度"; stateDescription = rate },
+                )
+            }
+        }
     }
 }
 

@@ -58,6 +58,23 @@ class DanmakuTest {
         assertTrue(Lanes(comments, 0f).flights.isEmpty())
     }
 
+    @Test
+    fun speedChangesSpacingPositionAndExitTogether() {
+        val comments = listOf(Comment("好", 0), Comment("看", 0))
+        fun check(speed: Float, next: Long, halfway: Long, leave: Long) {
+            val lanes = Lanes(comments, 20f, lanes = 1, speed = speed)
+            assertEquals(listOf(0L, next), lanes.flights.map { it.enter })
+            assertEquals(leave, lanes.flights.first().leave)
+            fun positions(ms: Long) = buildMap { lanes.at(ms) { i, x -> put(i, x) } }
+            assertEquals(3f, positions(next).let { it.getValue(1) - it.getValue(0) }, 0.01f)
+            assertEquals(10f, positions(halfway).getValue(0), 0.01f)
+            assertTrue(0 !in positions(leave))
+            assertEquals(20f, positions(0).getValue(0), 0f)
+        }
+        check(0.75f, next = 1400, halfway = 4667, leave = 10_733)
+        check(2f, next = 525, halfway = 1750, leave = 4025)
+    }
+
     /**
      * A comment fades in over its first em past the right edge and is fully
      * there across the middle; it fades out over the last 2.5 ems of its end

@@ -43,6 +43,7 @@ class SessionTest {
         m.player.chooseSpeed(1.5f)
         m.player.chooseQuality(720)
         m.player.chooseDanmaku(false)
+        m.player.danmakuSpeed = 0.75f
 
         m.player.play("1", 2)
         runCurrent()
@@ -69,6 +70,7 @@ class SessionTest {
         assertEquals(1.5f, video2.speed)
         assertEquals(720, m2.player.preferredQuality)
         assertFalse(m2.player.showDanmaku)
+        assertEquals(0.75f, m2.player.danmakuSpeed)
         assertFalse(m2.player.isPresented) // until the window opens
 
         m2.reopenPlayer()
@@ -199,6 +201,8 @@ class SessionTest {
         assertEquals(1f, s.speed)
         assertNull(s.quality)
         assertTrue(s.danmaku) // on, as a file from before it was saved says nothing
+        assertEquals(1f, s.danmakuSpeed)
+        assertEquals(1f, Session.fromJson(JSONObject().put("danmaku_speed", 0)).danmakuSpeed)
         assertNull(s.player)
         val router = Router()
         router.restore(s)

@@ -11,7 +11,7 @@ internal fun comment(d: Danmaku): Comment? {
     return if (text.isEmpty()) null else Comment(text, d.offsetMs)
 }
 
-/** How long a comment takes to cross the screen, right edge to left, in ms of the episode. */
+/** How long a comment takes to cross the screen at normal speed, in ms of the episode. */
 const val CROSSING_MS = 7000L
 
 /** How many lanes the comments fly in, down from the top of the video. */
@@ -66,7 +66,9 @@ class Flight(val comment: Comment, val lane: Int, val width: Float, val enter: L
  * Where each is follows from the episode's time alone, so the comments stop
  * as the video pauses and keep to it as it moves on or back, faster or slower.
  */
-class Lanes(comments: List<Comment>, val screen: Float, lanes: Int = LANE_COUNT) {
+class Lanes(comments: List<Comment>, val screen: Float, lanes: Int = LANE_COUNT, speed: Float = 1f) {
+    val crossingMs = CROSSING_MS / speed
+
     /** The comments that fly, in the order they come in. */
     val flights: List<Flight>
 
@@ -88,7 +90,7 @@ class Lanes(comments: List<Comment>, val screen: Float, lanes: Int = LANE_COUNT)
     }
 
     /** How long a comment takes to move so many ems, in ms. */
-    private fun crossing(ems: Float): Long = (ems * CROSSING_MS / screen).toLong()
+    private fun crossing(ems: Float): Long = (ems * crossingMs / screen).toLong()
 
     /**
      * Calls `each` with the index of each comment on the screen `ms` into the
@@ -98,7 +100,7 @@ class Lanes(comments: List<Comment>, val screen: Float, lanes: Int = LANE_COUNT)
         for (i in flights.indices) {
             val f = flights[i]
             if (ms < f.enter || ms >= f.leave) continue
-            each(i, screen - (ms - f.enter) * screen / CROSSING_MS)
+            each(i, screen - (ms - f.enter) * screen / crossingMs)
         }
     }
 

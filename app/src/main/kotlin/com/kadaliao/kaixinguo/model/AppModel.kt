@@ -94,6 +94,7 @@ class AppModel(
         player.chooseSpeed(s.speed)
         s.quality?.let(player::chooseQuality)
         player.chooseDanmaku(s.danmaku)
+        player.danmakuSpeed = s.danmakuSpeed
     }
 
     // MARK: - The signing service
@@ -160,6 +161,7 @@ class AppModel(
             speed = p.speed,
             quality = p.preferredQuality,
             danmaku = p.showDanmaku,
+            danmakuSpeed = p.danmakuSpeed,
             player = showing ?: lastPlayer, // not reopened yet, it stays for the window to reopen
         )
     }
