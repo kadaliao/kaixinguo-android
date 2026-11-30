@@ -212,6 +212,9 @@ class Player internal constructor(
     var showDanmaku by mutableStateOf(true)
         private set
 
+    /** How fast comments cross the video, relative to their normal speed on the episode's clock. */
+    var danmakuSpeed by mutableFloatStateOf(1f)
+
     /** The comments on the episode starting or playing, as many as have come, in the order they came. */
     var danmaku by mutableStateOf(emptyList<Comment>())
         private set
