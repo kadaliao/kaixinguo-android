@@ -1713,7 +1713,7 @@ private fun DanmakuMenu(hud: PlayerHud, player: Player) {
         DropdownMenu(expanded = open, onDismissRequest = { open = false }, modifier = Modifier.width(224.dp)) {
             DanmakuSwitch(player)
             Column(Modifier.padding(horizontal = 16.dp)) {
-                val speeds = Player.speeds
+                val speeds = Player.danmakuSpeeds
                 val rate = "${rateText(player.danmakuSpeed)} 倍"
                 Text("滚动速度　$rate", style = MaterialTheme.typography.bodyMedium)
                 Slider(
