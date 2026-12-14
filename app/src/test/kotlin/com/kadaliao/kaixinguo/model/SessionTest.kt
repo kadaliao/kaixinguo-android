@@ -203,6 +203,7 @@ class SessionTest {
         assertTrue(s.danmaku) // on, as a file from before it was saved says nothing
         assertEquals(1f, s.danmakuSpeed)
         assertEquals(1f, Session.fromJson(JSONObject().put("danmaku_speed", 0)).danmakuSpeed)
+        assertEquals(1f, Session.fromJson(JSONObject().put("danmaku_speed", 3)).danmakuSpeed) // a speed for the video only
         assertNull(s.player)
         val router = Router()
         router.restore(s)
@@ -226,6 +227,7 @@ class SessionTest {
             player = SessionPlayer("1", 4, playing = true),
         )
         assertEquals(full, Session.fromJson(JSONObject(full.toJson().toString())))
+        for (r in Player.speeds) assertEquals(r, Session.fromJson(JSONObject(Session(speed = r).toJson().toString())).speed)
         assertEquals(Route.Series("x:y"), Route.parse(Route.Series("x:y").saved))
     }
 

@@ -70,7 +70,7 @@ data class Session(
                 speed = if (speed in 0.25f..4f) speed else 1f,
                 quality = o.optInt("quality", 0).takeIf { it > 0 },
                 danmaku = o.optBoolean("danmaku", true),
-                danmakuSpeed = o.optDouble("danmaku_speed", 1.0).toFloat().takeIf { it in Player.speeds } ?: 1f,
+                danmakuSpeed = o.optDouble("danmaku_speed", 1.0).toFloat().takeIf { it in Player.danmakuSpeeds } ?: 1f,
                 player = o.optJSONObject("player")?.let(SessionPlayer::fromJson),
             )
         }

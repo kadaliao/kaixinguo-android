@@ -471,6 +471,35 @@ class CatalogTest {
         assertEquals(DoubleSpeed.LOCKED, p.doubleSpeed)
     }
 
+    /** Holding the video plays it at double speed even when the viewer chose a faster one, which the finger lifting goes back to. */
+    @Test
+    fun holdSlowsTripleSpeed() = runTest {
+        val video = FakeVideo()
+        val p = testModel(backgroundScope, video = video).player
+        video.play() // as if playing
+        assertTrue(3f in Player.speeds)
+        p.chooseSpeed(3f)
+        assertEquals(3f, video.speed)
+
+        p.beginHold()
+        assertEquals(DoubleSpeed.HELD, p.doubleSpeed)
+        assertEquals(2f, video.speed)
+        assertEquals(3f, p.speed)
+        p.endHold(swiped = false)
+        assertEquals(DoubleSpeed.OFF, p.doubleSpeed)
+        assertEquals(3f, video.speed)
+
+        // Locked at double speed and unlocked again, it goes back to it too.
+        p.beginHold()
+        p.endHold(swiped = true)
+        assertEquals(2f, p.speed)
+        p.beginHold()
+        p.endHold(swiped = true)
+        assertEquals(DoubleSpeed.OFF, p.doubleSpeed)
+        assertEquals(3f, p.speed)
+        assertEquals(3f, video.speed)
+    }
+
     /** The sleep timer pauses the video when its minutes are up, or stops it going on to the next episode. */
     @Test
     fun sleepTimer() = runTest {
