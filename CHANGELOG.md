@@ -4,6 +4,8 @@
 
 ## [未发布]
 
+## [0.12.0] - 2026-12-14
+
 ### 新增
 
 - 播放页的倍速菜单多了 3 倍速。按住画面仍是 2 倍速，松手回到选好的倍速
@@ -171,7 +173,8 @@
 - 投屏只能用系统的屏幕镜像
 - HarmonyOS NEXT（纯血鸿蒙）不能直接安装 APK
 
-[未发布]: https://github.com/kadaliao/kaixinguo-android/compare/v0.11.0...HEAD
+[未发布]: https://github.com/kadaliao/kaixinguo-android/compare/v0.12.0...HEAD
+[0.12.0]: https://github.com/kadaliao/kaixinguo-android/compare/v0.11.0...v0.12.0
 [0.11.0]: https://github.com/kadaliao/kaixinguo-android/compare/v0.10.0...v0.11.0
 [0.10.0]: https://github.com/kadaliao/kaixinguo-android/compare/v0.9.1...v0.10.0
 [0.9.1]: https://github.com/kadaliao/kaixinguo-android/compare/v0.9.0...v0.9.1
