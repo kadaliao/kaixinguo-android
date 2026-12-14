@@ -387,6 +387,47 @@ class CatalogTest {
         assertEquals("s2", model.resumePoint(sp).seriesID)
     }
 
+    /**
+     * Looking through another season loads its episodes once and leaves the
+     * one playing alone; the same number picked there plays that season's.
+     */
+    @Test
+    fun looksThroughAnotherSeason() = runTest {
+        val catalog = FakeCatalog().apply {
+            playable("1", 3)
+            playable("s2", 5)
+        }
+        val video = FakeVideo()
+        val model = testModel(backgroundScope, catalog, video)
+        val p = model.player
+        p.play("1", 3)
+        runCurrent()
+        video.reports(TimeControl.PLAYING)
+        video.position = 42.0
+
+        val other = model.seriesPage("s2")
+        model.seriesPage("s2") // still on its way
+        runCurrent()
+        model.seriesPage("s2")
+        assertEquals(5, other.episodes.size)
+        assertEquals(1, catalog.calls.count { it == "getSeries:s2" })
+        assertTrue(p.episodeIsOn("1", 3))
+        assertFalse(p.episodeIsOn("s2", 3))
+        assertEquals("1e3", video.loaded?.episodeId)
+        assertEquals(PlayerState.Playing, p.state)
+        assertTrue(video.wantsToPlay)
+
+        p.pick("1", 3) // on already: it plays on from where it is
+        runCurrent()
+        assertEquals(42.0, video.position, 0.0)
+
+        p.pick("s2", 3)
+        runCurrent()
+        assertEquals("s2e3", video.loaded?.episodeId)
+        assertTrue(p.episodeIsOn("s2", 3))
+        assertFalse(p.episodeIsOn("1", 3))
+    }
+
     /** A series that is gone says so. */
     @Test
     fun seriesGone() = runTest {

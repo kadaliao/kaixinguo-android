@@ -221,6 +221,9 @@ class Player internal constructor(
     /** How fast comments cross the video, relative to their normal speed on the episode's clock. */
     var danmakuSpeed by mutableFloatStateOf(1f)
 
+    /** How comments look, and which of them fly. */
+    var danmakuSettings by mutableStateOf(DanmakuSettings())
+
     /** The comments on the episode starting or playing, as many as have come, in the order they came. */
     var danmaku by mutableStateOf(emptyList<Comment>())
         private set
@@ -291,6 +294,18 @@ class Player internal constructor(
             return
         }
         startEpisode(sp)
+    }
+
+    /**
+     * Whether episode n of the series is the one starting or playing. The
+     * viewer may be looking through another season, which has an episode n
+     * of its own.
+     */
+    fun episodeIsOn(seriesID: String, n: Int): Boolean = seriesID == this.seriesID && n == number
+
+    /** Plays episode n of the series, picked from its episodes, unless it is on already. */
+    fun pick(seriesID: String, n: Int) {
+        if (!episodeIsOn(seriesID, n)) play(seriesID, n)
     }
 
     /** Starts the episode that waited for its series, or says why it can't. */

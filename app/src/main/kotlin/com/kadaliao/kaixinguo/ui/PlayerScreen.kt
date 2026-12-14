@@ -10,8 +10,11 @@ import android.content.IntentFilter
 import android.content.pm.ActivityInfo
 import android.content.res.Configuration
 import android.media.AudioManager
+import android.os.BatteryManager
 import android.provider.Settings
+import android.text.format.DateFormat
 import android.view.OrientationEventListener
+import android.view.View
 import android.view.Window
 import android.view.WindowManager
 import android.view.accessibility.AccessibilityManager
@@ -47,6 +50,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.areStatusBarsVisible
 import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -66,11 +70,14 @@ import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.windowInsetsTopHeight
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBackIos
 import androidx.compose.material.icons.automirrored.filled.Undo
@@ -106,6 +113,7 @@ import androidx.compose.material.icons.filled.Subtitles
 import androidx.compose.material.icons.filled.Tv
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.StarOutline
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
@@ -119,6 +127,7 @@ import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -132,6 +141,7 @@ import androidx.compose.runtime.State
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableDoubleStateOf
 import androidx.compose.runtime.mutableFloatStateOf
@@ -188,6 +198,7 @@ import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -195,20 +206,25 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.compose.ui.window.DialogWindowProvider
 import androidx.core.content.ContextCompat
+import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
 import com.kadaliao.kaixinguo.model.Card
+import com.kadaliao.kaixinguo.model.DanmakuSettings
 import com.kadaliao.kaixinguo.model.DoubleSpeed
 import com.kadaliao.kaixinguo.model.Fav
 import com.kadaliao.kaixinguo.model.Lanes
 import com.kadaliao.kaixinguo.model.Player
 import com.kadaliao.kaixinguo.model.PlayerState
+import com.kadaliao.kaixinguo.model.SeriesPage
 import com.kadaliao.kaixinguo.model.Sleep
 import com.kadaliao.kaixinguo.model.favLabel
+import com.kadaliao.kaixinguo.model.friendly
 import com.kadaliao.kaixinguo.playback.CastVideo
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -216,6 +232,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
+import java.util.Date
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
@@ -226,7 +243,8 @@ import kotlin.math.roundToInt
  * down back to the one before; up and down on the left sets the brightness,
  * and on the right the volume. A while after the last touch, as the video
  * plays, all but the video fades away, the system bars too; a tap brings it
- * back. In picture in picture only the video shows.
+ * back, on phones with the time and the battery in place of the status bar.
+ * In picture in picture only the video shows.
  */
 @Composable
 fun PlayerScreen(inPip: Boolean) {
@@ -238,6 +256,7 @@ fun PlayerScreen(inPip: Boolean) {
     val panel = !landscape && config.screenWidthDp >= 600
     // On a tablet or a TV the episodes beside the video can be put away, for the video to have the whole screen.
     val tv = isTv()
+    val phone = !panel && !tv
     var fullScreen by remember { mutableStateOf(false) }
     val sidePanel = panel && !fullScreen
     var showEpisodes by remember(panel) { mutableStateOf(false) }
@@ -301,8 +320,8 @@ fun PlayerScreen(inPip: Boolean) {
 
     BackHandler(enabled = !inPip, onBack = ::back)
     PlayerWindow(
-        // The status bar comes with the controls even on a phone on its side, for the time and the battery; the navigation bar there stays away.
-        hideStatusBar = inPip || !hud.controls,
+        // On a phone the controls tell the time and the battery themselves, and the status bar stays away but for the search; elsewhere it comes with them.
+        hideStatusBar = inPip || !hud.controls || (phone && !searching),
         hideNavigationBar = landscape || inPip || !hud.controls,
         // Cast, the phone is only a remote, and may sleep.
         keepOn = LocalVideo.current.device == null && !player.paused && (player.state == PlayerState.Playing || player.state == PlayerState.Buffering),
@@ -310,7 +329,7 @@ fun PlayerScreen(inPip: Boolean) {
     if (!inPip) ChromeTimer(hud, busy = showEpisodes || searching)
     PlayerTheme {
         LaunchedEffect(searching) { if (!searching) runCatching { keys.requestFocus() } }
-        // Upright, both bars come and go with the controls, on its side only the status bar: laid out as if they showed, nothing moves.
+        // Upright, the navigation bar comes and goes with the controls: laid out as if it showed, nothing moves.
         CompositionLocalProvider(LocalSteadyBars provides !landscape) {
             Box(
                 Modifier.fillMaxSize().background(Color.Black)
@@ -326,7 +345,7 @@ fun PlayerScreen(inPip: Boolean) {
                     VideoArea(
                         hud, brightness, chrome = !inPip, rotation = rotation.takeUnless { tv }, landscape = landscape,
                         fullScreen = fullScreen.takeIf { panel }, toggleFullScreen = { fullScreen = !fullScreen }, touchLock = lockable,
-                        openEpisodes = { showEpisodes = true }.takeIf { !panel && !tv },
+                        openEpisodes = { showEpisodes = true }.takeIf { phone },
                         search = ::openSearch, video = keys, modifier = Modifier.weight(1f).fillMaxHeight(),
                     )
                     if (!inPip && sidePanel) {
@@ -354,6 +373,13 @@ fun PlayerScreen(inPip: Boolean) {
                 dragHandle = if (landscape) null else ({ BottomSheetDefaults.DragHandle() }),
                 containerColor = Color(0xFF171717),
             ) {
+                // The sheet is a window of its own, which would bring the status bar back: at once, before it can flash.
+                val sheet = LocalView.current
+                DisposableEffect(sheet) {
+                    val window = (sheet.parent as? DialogWindowProvider)?.window
+                    if (window != null) WindowCompat.getInsetsController(window, sheet).hide(WindowInsetsCompat.Type.statusBars())
+                    onDispose {}
+                }
                 EpisodePanel(Modifier.fillMaxHeight(0.85f)) { showEpisodes = false }
             }
         }
@@ -408,15 +434,16 @@ private fun PlayerWindow(hideStatusBar: Boolean, hideNavigationBar: Boolean, kee
         onDispose {
             controller.isAppearanceLightStatusBars = lightStatus
             controller.isAppearanceLightNavigationBars = lightNav
+            controller.show(WindowInsetsCompat.Type.systemBars())
         }
     }
-    DisposableEffect(hideStatusBar, hideNavigationBar) {
+    // Only as the player closes does it show both again: shown between one change and the next, a bar that stays hidden would flash.
+    LaunchedEffect(controller, hideStatusBar, hideNavigationBar) {
         controller.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
         val status = WindowInsetsCompat.Type.statusBars()
         val others = WindowInsetsCompat.Type.systemBars() and status.inv() // the navigation bar, and a free window's caption
         if (hideStatusBar) controller.hide(status) else controller.show(status)
         if (hideNavigationBar) controller.hide(others) else controller.show(others)
-        onDispose { controller.show(WindowInsetsCompat.Type.systemBars()) }
     }
     DisposableEffect(keepOn) {
         view.keepScreenOn = keepOn
@@ -426,12 +453,12 @@ private fun PlayerWindow(hideStatusBar: Boolean, hideNavigationBar: Boolean, kee
 
 /**
  * Whether the player lays itself out as if the system bars showed, so that
- * they come and go with the controls, moving nothing. The status bar always
- * does; this is for the navigation bar, which a phone on its side keeps away.
+ * they come and go with the controls, moving nothing. For the status bar it
+ * always does; this is for the navigation bar, which a phone on its side keeps away.
  */
 private val LocalSteadyBars = compositionLocalOf { false }
 
-/** The status bar's insets, as the player lays itself out: always as if it showed, as it comes and goes with the controls however the phone is held. */
+/** The status bar's insets, as the player lays itself out: always as if it showed, as it comes and goes with the controls, or what stands in for it on phones does. */
 @Composable
 private fun statusBars(): WindowInsets = WindowInsets.statusBarsIgnoringVisibility
 
@@ -715,7 +742,7 @@ private fun VideoArea(
         PauseMark(Modifier.align(Alignment.Center))
         PlayerOverlay()
         Column(Modifier.fillMaxSize()) {
-            Chrome(hud, alpha, gone) { TopBar(hud, rotation, landscape, fullScreen, toggleFullScreen, search, video) }
+            Chrome(hud, alpha, gone) { TopBar(hud, rotation, landscape, openEpisodes != null, fullScreen, toggleFullScreen, search, video) }
             SpeedHint(hud)
             Spacer(Modifier.weight(1f))
             Chrome(hud, alpha, gone) { ProgressBar(hud, openEpisodes) }
@@ -1022,17 +1049,10 @@ private suspend fun AwaitPointerEventScope.adjust(
 }
 
 /**
- * The comments' text: a modest size, light and see-through, so they sit
- * over the video without hiding it. Light rather than thinner, and no more
- * see-through than this, so they still read over snow or a white wall.
- */
-private val danmakuStyle = TextStyle(color = Color.White.copy(alpha = 0.7f), fontSize = 14.sp, fontWeight = FontWeight.Light)
-
-/**
  * DanmakuLayer flies the episode's comments right to left across the top
- * of the video, white with a soft dark edge, as [Lanes] places them; they
- * fade in and out at the edges and none is drawn fully opaque, so they
- * stay in the back of the eye. Where they are follows the video's time:
+ * of the video, white with a soft dark edge, as [Lanes] places them, those
+ * that fly and their looks as [DanmakuSettings] says; they fade in and out
+ * at the edges. Where they are follows the video's time:
  * read every frame while it plays, and now and then otherwise, which a drag
  * along the progress bar may move. Nothing here takes a touch, so the
  * video's gestures work through it.
@@ -1053,15 +1073,19 @@ private fun DanmakuLayer(modifier: Modifier) {
         }
     }
     val measurer = rememberTextMeasurer()
+    val settings = player.danmakuSettings
+    val flying = remember(comments, settings.merge, settings.blocked) { settings.flying(comments) } // not again for another size or speed
     Spacer(
         modifier.drawWithCache {
-            val em = danmakuStyle.fontSize.toPx()
+            val style = TextStyle(color = Color.White.copy(alpha = settings.opacity / 100f), fontSize = settings.size.sp, fontWeight = FontWeight(settings.weight))
+            val em = style.fontSize.toPx()
             val lane = em * 1.6f
-            val lanes = Lanes(comments, size.width / em, speed = player.danmakuSpeed)
+            val lanes = Lanes(flying, size.width / em, speed = player.danmakuSpeed)
             val texts = arrayOfNulls<TextLayoutResult>(lanes.flights.size) // each measured as it first shows
             val edge = Stroke(width = 1.dp.toPx(), join = StrokeJoin.Round)
-            val edgeColor = Color.Black.copy(alpha = 0.3f)
-            val glow = Shadow(color = Color.Black.copy(alpha = 0.28f), blurRadius = 2f * density)
+            // The edge grows fainter with the letters, not to outlast them.
+            val edgeColor = Color.Black.copy(alpha = 0.43f * settings.opacity / 100)
+            val glow = Shadow(color = Color.Black.copy(alpha = 0.4f * settings.opacity / 100), blurRadius = 2f * density)
             onDrawBehind {
                 val ms = now
                 if (ms < 0) return@onDrawBehind
@@ -1069,7 +1093,7 @@ private fun DanmakuLayer(modifier: Modifier) {
                     val f = lanes.flights[i]
                     val alpha = lanes.alpha(f, x)
                     if (alpha <= 0f) return@at // just in at the right edge, or off the left
-                    val text = texts[i] ?: measurer.measure(f.comment.text, danmakuStyle, softWrap = false, maxLines = 1).also { texts[i] = it }
+                    val text = texts[i] ?: measurer.measure(f.comment.text, style, softWrap = false, maxLines = 1).also { texts[i] = it }
                     val at = Offset(x * em, f.lane * lane + (lane - text.size.height) / 2)
                     drawText(text, edgeColor, at, alpha = alpha, drawStyle = edge)
                     drawText(text, topLeft = at, alpha = alpha, shadow = glow, drawStyle = Fill) // left out, the text keeps the edge's stroke and comes out hollow
@@ -1212,12 +1236,21 @@ private fun PlayerOverlay() {
 /**
  * TopBar is what plays, and how fast, over the top of the video, with the
  * way out, to turn the screen, to put away the episodes beside it and get
- * them back, to search and to more. A remote comes into
- * it at the speed, as [PlayerHud.toBar] asks, and goes down from it to the
- * video; while it is in the bar, the bar stays.
+ * them back, to search and to more; on a `phone`, under the time and the
+ * battery. A remote comes into it at the speed, as [PlayerHud.toBar] asks,
+ * and goes down from it to the video; while it is in the bar, the bar stays.
  */
 @Composable
-private fun TopBar(hud: PlayerHud, rotation: Rotation?, landscape: Boolean, fullScreen: Boolean?, toggleFullScreen: () -> Unit, search: () -> Unit, video: FocusRequester) {
+private fun TopBar(
+    hud: PlayerHud,
+    rotation: Rotation?,
+    landscape: Boolean,
+    phone: Boolean,
+    fullScreen: Boolean?,
+    toggleFullScreen: () -> Unit,
+    search: () -> Unit,
+    video: FocusRequester,
+) {
     val player = LocalModel.current.player
     val speed = remember { FocusRequester() }
     // Where the episode's number would break onto a second line, search
@@ -1269,9 +1302,75 @@ private fun TopBar(hud: PlayerHud, rotation: Rotation?, landscape: Boolean, full
                 }
             }
             if (!crowded) IconButton(onClick = search, Modifier.focusRing(Color.White, CircleShape)) { Icon(Icons.Filled.Search, contentDescription = "搜索", tint = Color.White) }
-            MoreMenu(hud, search.takeIf { crowded })
+            MoreMenu(hud, search.takeIf { crowded }, danmaku = !phone)
+        }
+        if (phone) StatusLine(Modifier.align(Alignment.TopEnd))
+    }
+}
+
+/**
+ * StatusLine is the time and the battery, at the right of where the status
+ * bar would be: on phones that stays away, and they come and go with the
+ * controls instead. It shows nothing where the system shows its own
+ * anyway, as with the screen split, or over a window further down.
+ */
+@Composable
+private fun StatusLine(modifier: Modifier) {
+    if (WindowInsets.areStatusBarsVisible || statusBars().getTop(LocalDensity.current) == 0) return
+    val context = LocalContext.current
+    val view = LocalView.current
+    var time by remember { mutableStateOf("") }
+    var battery by remember { mutableIntStateOf(0) } // in percent
+    var charging by remember { mutableStateOf(false) }
+    DisposableEffect(context) {
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(c: Context, i: Intent) {
+                time = DateFormat.getTimeFormat(c).format(Date()) // in 12 or 24 hours, as the system's
+                if (i.action != Intent.ACTION_BATTERY_CHANGED) return
+                battery = i.getIntExtra(BatteryManager.EXTRA_LEVEL, 0) * 100 / i.getIntExtra(BatteryManager.EXTRA_SCALE, 100).coerceAtLeast(1)
+                charging = i.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) != 0
+            }
+        }
+        val filter = IntentFilter(Intent.ACTION_TIME_TICK).apply {
+            addAction(Intent.ACTION_TIME_CHANGED)
+            addAction(Intent.ACTION_TIMEZONE_CHANGED)
+            addAction(Intent.ACTION_BATTERY_CHANGED) // sticky: it comes at once, the time with it
+        }
+        ContextCompat.registerReceiver(context, receiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
+        onDispose { context.unregisterReceiver(receiver) }
+    }
+    Row(
+        modifier.windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal))
+            .windowInsetsTopHeight(statusBars())
+            .offset { IntOffset(-cornerHole(view), 0) }
+            .padding(end = 24.dp), // clear of the screen's round corner
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Text(time, color = Color.White, style = MaterialTheme.typography.labelMedium.merge(shadowed), maxLines = 1)
+        val fill = if (charging) MaterialTheme.colorScheme.primary else Color.White
+        Canvas(Modifier.size(24.dp, 11.dp).semantics { contentDescription = "电量 $battery%" + if (charging) "，正在充电" else "" }) {
+            val line = 1.dp.toPx()
+            val nub = 2.dp.toPx()
+            val w = size.width - nub
+            val room = w - 4 * line
+            drawRoundRect(Color.White.copy(alpha = 0.7f), Offset(line / 2, line / 2), Size(w - line, size.height - line), CornerRadius(3 * line), style = Stroke(line))
+            drawRoundRect(Color.White.copy(alpha = 0.7f), Offset(w, size.height / 3), Size(nub, size.height / 3), CornerRadius(nub / 2))
+            drawRoundRect(fill, Offset(2 * line, 2 * line), Size(room * battery / 100, size.height - 4 * line), CornerRadius(line))
         }
     }
+}
+
+/**
+ * How far in from the right edge of an upright screen a camera in its top
+ * right corner reaches, in pixels; 0 without one there. On its side the
+ * screen's insets clear it.
+ */
+private fun cornerHole(view: View): Int {
+    val cutout = ViewCompat.getRootWindowInsets(view)?.displayCutout ?: return 0
+    if (cutout.safeInsetRight > 0) return 0
+    val width = view.rootView.width
+    return cutout.boundingRects.filter { it.centerX() > width * 2 / 3 }.maxOfOrNull { width - it.left } ?: 0
 }
 
 /**
@@ -1352,10 +1451,12 @@ private enum class More { MAIN, SPEED, QUALITY, SLEEP }
 /**
  * MoreMenu sets how the episode plays: its speed, its definition, when to
  * stop and whether comments fly over it; and saves the series, or opens its
- * page. `search` is there when the bar has no room for its own button.
+ * page. `search` is there when the bar has no room for its own button, and
+ * `danmaku` where there are no controls under the progress bar with one for
+ * the comments.
  */
 @Composable
-private fun MoreMenu(hud: PlayerHud, search: (() -> Unit)?) {
+private fun MoreMenu(hud: PlayerHud, search: (() -> Unit)?, danmaku: Boolean) {
     val model = LocalModel.current
     val router = LocalRouter.current
     val player = model.player
@@ -1386,7 +1487,7 @@ private fun MoreMenu(hud: PlayerHud, search: (() -> Unit)?) {
                         Entry("清晰度", Icons.Filled.HighQuality, "${player.quality}P") { page = More.QUALITY }
                     }
                     Entry("定时关闭", Icons.Filled.Bedtime, sleepLine(player)) { page = More.SLEEP }
-                    DanmakuSwitch(player)
+                    if (danmaku) DanmakuSwitch(player)
                     val sp = player.page
                     val series = sp?.series
                     if (sp != null && series != null) {
@@ -1693,67 +1794,148 @@ private fun PlaybackControls(hud: PlayerHud, elapsed: Int, total: Int, openEpiso
 
 @Composable
 private fun DanmakuSwitch(player: Player) {
+    Toggle("弹幕", player.showDanmaku, Icons.Filled.Subtitles) { player.chooseDanmaku(!player.showDanmaku) }
+}
+
+/** A line of a menu that turns something on and off. */
+@Composable
+private fun Toggle(label: String, on: Boolean, icon: androidx.compose.ui.graphics.vector.ImageVector? = null, flip: () -> Unit) {
     DropdownMenuItem(
-        text = { Text("弹幕") },
-        leadingIcon = { Icon(Icons.Filled.Subtitles, contentDescription = null) },
-        trailingIcon = { Switch(checked = player.showDanmaku, onCheckedChange = null) },
-        modifier = Modifier.semantics { stateDescription = if (player.showDanmaku) "已开启" else "已关闭" },
-        onClick = { player.chooseDanmaku(!player.showDanmaku) },
+        text = { Text(label) },
+        leadingIcon = icon?.let { { Icon(it, contentDescription = null) } },
+        trailingIcon = { Switch(checked = on, onCheckedChange = null) },
+        modifier = Modifier.semantics { stateDescription = if (on) "已开启" else "已关闭" },
+        onClick = flip,
     )
 }
 
+/**
+ * DanmakuMenu sets whether comments fly over the video on phones, how they
+ * look, and which of them do.
+ */
 @Composable
 private fun DanmakuMenu(hud: PlayerHud, player: Player) {
     var open by remember { mutableStateOf(false) }
-    HoldsChrome(hud, open)
+    var blocking by remember { mutableStateOf(false) }
+    HoldsChrome(hud, open || blocking)
     Box {
         IconButton(onClick = { open = true }) {
             Icon(Icons.Filled.Subtitles, contentDescription = "弹幕设置", tint = Color.White)
         }
         DropdownMenu(expanded = open, onDismissRequest = { open = false }, modifier = Modifier.width(224.dp)) {
+            val s = player.danmakuSettings
+            fun set(to: DanmakuSettings) {
+                player.danmakuSettings = to
+            }
             DanmakuSwitch(player)
             Column(Modifier.padding(horizontal = 16.dp)) {
-                val speeds = Player.danmakuSpeeds
-                val rate = "${rateText(player.danmakuSpeed)} 倍"
-                Text("滚动速度　$rate", style = MaterialTheme.typography.bodyMedium)
-                Slider(
-                    value = speeds.indexOf(player.danmakuSpeed).toFloat(),
-                    onValueChange = { player.danmakuSpeed = speeds[it.roundToInt()] },
-                    valueRange = 0f..speeds.lastIndex.toFloat(),
-                    steps = speeds.size - 2,
-                    modifier = Modifier.semantics { contentDescription = "弹幕滚动速度"; stateDescription = rate },
-                )
+                Steps("滚动速度", Player.danmakuSpeeds, player.danmakuSpeed, { "${rateText(it)} 倍" }) { player.danmakuSpeed = it }
+                Steps("字号", DanmakuSettings.sizes, s.size, { "$it" }) { set(s.copy(size = it)) }
+                Steps("字体粗细", DanmakuSettings.weights, s.weight, ::weightText) { set(s.copy(weight = it)) }
+                Steps("不透明度", DanmakuSettings.opacities, s.opacity, { "$it%" }) { set(s.copy(opacity = it)) }
             }
+            Toggle("合并重复弹幕", s.merge) { set(s.copy(merge = !s.merge)) }
+            DropdownMenuItem(
+                text = { Text("屏蔽关键词") },
+                trailingIcon = {
+                    Text(
+                        if (s.blocked.isEmpty()) "未设置" else "${s.blocked.size} 个",
+                        color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall,
+                    )
+                },
+                onClick = {
+                    open = false
+                    blocking = true
+                },
+            )
         }
     }
+    if (blocking) BlockedWords(player) { blocking = false }
 }
 
-private fun episodeLine(player: Player): String {
-    val total = player.page?.episodes?.size ?: 0
-    return if (total > 0) "第 ${player.number} 集 / 共 $total 集" else "第 ${player.number} 集"
+/** A weight of letters as the player writes it. */
+private fun weightText(weight: Int): String = when {
+    weight < 400 -> "细"
+    weight < 600 -> "常规"
+    else -> "粗"
+}
+
+/** Steps is a slider in a menu that sets something to one of a few values. */
+@Composable
+private fun <T> Steps(label: String, values: List<T>, value: T, text: (T) -> String, choose: (T) -> Unit) {
+    val now = text(value)
+    Text("$label　$now", style = MaterialTheme.typography.bodyMedium)
+    Slider(
+        value = values.indexOf(value).toFloat(),
+        onValueChange = { choose(values[it.roundToInt()]) },
+        valueRange = 0f..values.lastIndex.toFloat(),
+        steps = values.size - 2,
+        modifier = Modifier.semantics { contentDescription = "弹幕$label"; stateDescription = now },
+    )
+}
+
+/** BlockedWords edits the words that keep a comment from flying, all in one field. */
+@Composable
+private fun BlockedWords(player: Player, close: () -> Unit) {
+    var text by remember { mutableStateOf(player.danmakuSettings.blocked.joinToString(" ")) }
+    fun save() {
+        player.danmakuSettings = player.danmakuSettings.copy(blocked = DanmakuSettings.words(text))
+        close()
+    }
+    AlertDialog(
+        onDismissRequest = close,
+        title = { Text("屏蔽关键词") },
+        text = {
+            OutlinedTextField(
+                value = text,
+                onValueChange = { text = it },
+                modifier = Modifier.fillMaxWidth(),
+                supportingText = { Text("含有这些词的弹幕不显示，用空格隔开") },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                keyboardActions = KeyboardActions(onDone = { save() }),
+            )
+        },
+        confirmButton = { TextButton(onClick = ::save) { Text("保存") } },
+        dismissButton = { TextButton(onClick = close) { Text("取消") } },
+    )
+}
+
+/** Which episode plays, of how many; for a season other than the one playing, how many it has. */
+private fun episodeLine(player: Player, sp: SeriesPage): String {
+    val total = sp.episodes.size
+    return when {
+        sp.id != player.seriesID -> "共 $total 集"
+        total > 0 -> "第 ${player.number} 集 / 共 $total 集"
+        else -> "第 ${player.number} 集"
+    }
 }
 
 /**
  * EpisodePanel is the series' title and its episodes, beside the video on
  * tablets, with buttons to move between them, and in a sheet on phones,
- * which `picked` closes once something plays. `focus` takes a remote's
- * focus to the episode playing.
+ * which `picked` closes once something plays. Beside the video, a season
+ * plays at once as it is chosen; in the sheet, it only shows its episodes
+ * to pick from, and closing the sheet leaves the one playing as it was.
+ * `focus` takes a remote's focus to the episode playing.
  */
 @Composable
 private fun EpisodePanel(modifier: Modifier = Modifier, steps: Boolean = false, focus: FocusRequester? = null, picked: () -> Unit = {}) {
     val model = LocalModel.current
     val player = model.player
-    val sp = player.page
-    val series = sp?.series
-    if (sp == null || series == null) {
+    var season by remember { mutableStateOf<String?>(null) } // the one looked through; null for the one playing
+    val sp = season?.let(model::seriesEntry) ?: player.page
+    LaunchedEffect(season) { season?.let(model::seriesPage) } // loads it, unless it is here or on its way
+    if (sp == null || (season == null && sp.series == null)) {
         Spinner(modifier)
         return
     }
     val watched = model.history.get(sp.id)?.watched?.toSet() ?: emptySet()
     Column(modifier) {
         Column(Modifier.padding(start = 20.dp, end = 20.dp, top = 24.dp, bottom = 14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(series.title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            Text(episodeLine(player), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            val title = sp.series?.title ?: sp.seasons?.firstOrNull { it.seriesId == sp.id }?.title.orEmpty()
+            Text(title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(if (sp.series == null) "" else episodeLine(player, sp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             if (steps) {
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     OutlinedButton(onClick = { player.step(-1) }, Modifier.focusRing(Color.White, CircleShape), enabled = player.hasPrevious, contentPadding = PaddingValues(horizontal = 12.dp)) {
@@ -1766,17 +1948,22 @@ private fun EpisodePanel(modifier: Modifier = Modifier, steps: Boolean = false, 
                     }
                 }
             }
-            SeasonChips(sp, 20.dp, Modifier.bleed(20.dp)) { se ->
-                model.playSeason(se.seriesId)
-                picked()
-            }
+            SeasonChips(sp, 20.dp, Modifier.bleed(20.dp)) { se -> if (steps) model.playSeason(se.seriesId) else season = se.seriesId }
             PartPicker(sp, wide = false)
         }
         HorizontalDivider(color = Color.White.copy(alpha = 0.06f))
-        val grid = rememberLazyGridState()
+        if (sp.series == null) {
+            val error = sp.error
+            // At the top, which shows however far up the sheet is.
+            Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
+                if (error != null) ErrorState(friendly(error)) { model.loadSeries(sp) } else CircularProgressIndicator(Modifier.padding(top = 32.dp))
+            }
+            return@Column
+        }
+        val grid = key(sp.id) { rememberLazyGridState() } // each season from its top
         val episodes = sp.partEpisodes
-        LaunchedEffect(player.number, sp.part) {
-            val i = episodes.indexOfFirst { it.number == player.number }
+        LaunchedEffect(grid, player.number, sp.part) {
+            val i = episodes.indexOfFirst { player.episodeIsOn(sp.id, it.number) }
             if (i < 0) return@LaunchedEffect
             grid.scrollToItem(i)
             grid.scrollBy(-(grid.layoutInfo.viewportSize.height / 2f) + 60f)
@@ -1790,9 +1977,9 @@ private fun EpisodePanel(modifier: Modifier = Modifier, steps: Boolean = false, 
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             items(episodes, key = { it.id }) { e ->
-                val current = e.number == player.number
+                val current = player.episodeIsOn(sp.id, e.number)
                 EpisodeChip(e, current, e.number in watched, if (current && focus != null) Modifier.focusRequester(focus) else Modifier) {
-                    if (e.number != player.number) player.play(sp.id, e.number)
+                    player.pick(sp.id, e.number)
                     picked()
                 }
             }
@@ -1835,7 +2022,7 @@ private fun PlayerSearch(close: (Card?) -> Unit) {
         focusManager.clearFocus()
     }
     CompositionLocalProvider(LocalPlayCard provides { card: Card -> close(card) }) {
-        Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface).windowInsetsPadding(WindowInsets.systemBars).imePadding()) {
+        Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface).windowInsetsPadding(statusBars().union(WindowInsets.systemBars)).imePadding()) {
             Row(Modifier.padding(horizontal = 4.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = { close(null) }) { Icon(Icons.AutoMirrored.Filled.ArrowBackIos, contentDescription = "返回播放") }
                 SearchField(text, { text = it }, { submit(text) }, Modifier.weight(1f), focus)

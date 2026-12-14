@@ -1,6 +1,8 @@
 package com.kadaliao.kaixinguo.model
 
 import dev.openhongguo.Danmaku
+import org.json.JSONArray
+import org.json.JSONObject
 
 /** Comment is a line a viewer wrote at a moment of an episode, `ms` from its start: it flies across the video then. */
 data class Comment(val text: String, val ms: Long)
@@ -10,6 +12,88 @@ internal fun comment(d: Danmaku): Comment? {
     val text = d.text.replace(Regex("\\s+"), " ").trim()
     return if (text.isEmpty()) null else Comment(text, d.offsetMs)
 }
+
+/**
+ * DanmakuSettings is how comments look and which of them fly, as the viewer
+ * set. Until they do, comments are of a modest size, light and see-through,
+ * so they sit over the video without hiding it, and all of them fly. Light
+ * rather than thinner, and no more see-through than this, so they still
+ * read over snow or a white wall.
+ */
+data class DanmakuSettings(
+    /** The size of the letters, in sp. */
+    val size: Int = 14,
+    /** The weight of the letters, as fonts count it: 400 is regular. */
+    val weight: Int = 300,
+    /** How opaque the letters are, in percent. */
+    val opacity: Int = 70,
+    /** Whether the same words said again within [MERGE_MS] fly once, with how many said them. */
+    val merge: Boolean = false,
+    /** Words that keep a comment with any of them from flying. */
+    val blocked: List<String> = emptyList(),
+) {
+    /**
+     * The comments of an episode that fly: those without a blocked word,
+     * capitals or not; and, merged, the first of those saying the same
+     * within [MERGE_MS] for all of them, as "哈哈 ×3". Words are blocked
+     * first, so none counts towards a comment that flies.
+     */
+    fun flying(comments: List<Comment>): List<Comment> {
+        val kept = if (blocked.isEmpty()) comments else comments.filter { c -> blocked.none { c.text.contains(it, ignoreCase = true) } }
+        if (!merge) return kept
+        val firsts = ArrayList<Comment>()
+        val counts = ArrayList<Int>()
+        val last = HashMap<String, Int>() // where the last to fly of each text is among the firsts
+        for (c in kept.sortedBy { it.ms }) {
+            val i = last[c.text]
+            if (i != null && c.ms - firsts[i].ms < MERGE_MS) {
+                counts[i]++
+            } else {
+                last[c.text] = firsts.size
+                firsts += c
+                counts += 1
+            }
+        }
+        return firsts.mapIndexed { i, c -> if (counts[i] > 1) c.copy(text = "${c.text} ×${counts[i]}") else c }
+    }
+
+    fun toJson(): JSONObject = JSONObject()
+        .put("size", size)
+        .put("weight", weight)
+        .put("opacity", opacity)
+        .put("merge", merge)
+        .put("blocked", JSONArray(blocked))
+
+    companion object {
+        /** The sizes, weights and opacities the player offers. */
+        val sizes = listOf(12, 14, 16, 18, 20, 22, 24)
+        val weights = listOf(300, 400, 700)
+        val opacities = listOf(30, 40, 50, 60, 70, 80, 90, 100)
+
+        /** The words in what the viewer typed to block, apart by spaces or commas, each once. */
+        fun words(text: String): List<String> = text.split(Regex("[\\s,，、]+")).filter { it.isNotEmpty() }.distinct()
+
+        /** The settings saved; what is missing, or no longer offered, as it was before the viewer set it. */
+        fun fromJson(o: JSONObject): DanmakuSettings {
+            val d = DanmakuSettings()
+            val blocked = o.optJSONArray("blocked")
+            return DanmakuSettings(
+                size = o.optInt("size").takeIf { it in sizes } ?: d.size,
+                weight = o.optInt("weight").takeIf { it in weights } ?: d.weight,
+                opacity = o.optInt("opacity").takeIf { it in opacities } ?: d.opacity,
+                merge = o.optBoolean("merge", d.merge),
+                blocked = (0 until (blocked?.length() ?: 0)).mapNotNull { blocked?.optString(it)?.ifEmpty { null } },
+            )
+        }
+    }
+}
+
+/**
+ * How long after a comment the same words count as said along with it, in
+ * ms: about as long as a comment is on the screen, so that merged, the same
+ * words are seldom on it twice.
+ */
+const val MERGE_MS = 10_000L
 
 /** How long a comment takes to cross the screen at normal speed, in ms of the episode. */
 const val CROSSING_MS = 7000L

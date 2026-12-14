@@ -44,6 +44,8 @@ class SessionTest {
         m.player.chooseQuality(720)
         m.player.chooseDanmaku(false)
         m.player.danmakuSpeed = 0.75f
+        val looks = DanmakuSettings(size = 20, weight = 700, opacity = 100, merge = true, blocked = listOf("剧透", "广告"))
+        m.player.danmakuSettings = looks
 
         m.player.play("1", 2)
         runCurrent()
@@ -71,6 +73,7 @@ class SessionTest {
         assertEquals(720, m2.player.preferredQuality)
         assertFalse(m2.player.showDanmaku)
         assertEquals(0.75f, m2.player.danmakuSpeed)
+        assertEquals(looks, m2.player.danmakuSettings)
         assertFalse(m2.player.isPresented) // until the window opens
 
         m2.reopenPlayer()
@@ -204,6 +207,11 @@ class SessionTest {
         assertEquals(1f, s.danmakuSpeed)
         assertEquals(1f, Session.fromJson(JSONObject().put("danmaku_speed", 0)).danmakuSpeed)
         assertEquals(1f, Session.fromJson(JSONObject().put("danmaku_speed", 3)).danmakuSpeed) // a speed for the video only
+        assertEquals(DanmakuSettings(), s.danmakuSettings)
+        assertEquals(
+            DanmakuSettings(size = 18, blocked = listOf("剧透")), // what isn't offered goes back to as it was
+            Session.fromJson(JSONObject("""{"danmaku_settings":{"size":18,"weight":1,"opacity":0,"merge":"?","blocked":["","剧透"]}}""")).danmakuSettings,
+        )
         assertNull(s.player)
         val router = Router()
         router.restore(s)
