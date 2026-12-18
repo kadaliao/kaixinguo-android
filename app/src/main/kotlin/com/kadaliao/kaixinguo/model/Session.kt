@@ -7,9 +7,9 @@ import java.io.File
 /**
  * Session is where the viewer was as they last left the app: the tab, the
  * pages open in each, the search, the chart and day chosen, the speed and
- * definition picked, whether comments flew over the video, and the episode
- * the player showed. The next launch opens there. The model fills in its
- * part, the app's router the tab and pages; each reads back what it wrote.
+ * definition picked, whether comments flew over the video and how, and the
+ * episode the player showed. The next launch opens there. The model fills in
+ * its part, the app's router the tab and pages; each reads back what it wrote.
  */
 data class Session(
     /** The tab showing, by its name; empty for the first. */
@@ -30,6 +30,7 @@ data class Session(
     /** The episode the player showed; null when it didn't show. */
     val player: SessionPlayer? = null,
     val danmakuSpeed: Float = 1f,
+    val danmakuSettings: DanmakuSettings = DanmakuSettings(),
 ) {
     fun toJson(): JSONObject = JSONObject()
         .put("tab", tab)
@@ -43,6 +44,7 @@ data class Session(
         .put("speed", speed.toDouble())
         .put("danmaku", danmaku)
         .put("danmaku_speed", danmakuSpeed.toDouble())
+        .put("danmaku_settings", danmakuSettings.toJson())
         .apply {
             if (quality != null) put("quality", quality)
             if (player != null) put("player", player.toJson())
@@ -71,6 +73,7 @@ data class Session(
                 quality = o.optInt("quality", 0).takeIf { it > 0 },
                 danmaku = o.optBoolean("danmaku", true),
                 danmakuSpeed = o.optDouble("danmaku_speed", 1.0).toFloat().takeIf { it in Player.danmakuSpeeds } ?: 1f,
+                danmakuSettings = DanmakuSettings.fromJson(o.optJSONObject("danmaku_settings") ?: JSONObject()),
                 player = o.optJSONObject("player")?.let(SessionPlayer::fromJson),
             )
         }

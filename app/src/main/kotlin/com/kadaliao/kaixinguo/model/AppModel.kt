@@ -95,6 +95,7 @@ class AppModel(
         s.quality?.let(player::chooseQuality)
         player.chooseDanmaku(s.danmaku)
         player.danmakuSpeed = s.danmakuSpeed
+        player.danmakuSettings = s.danmakuSettings
     }
 
     // MARK: - The signing service
@@ -146,8 +147,8 @@ class AppModel(
 
     /**
      * The model's part of where the viewer is: the chart and day chosen, the
-     * speed and definition, whether comments fly, and the episode the player
-     * shows. The router adds the tab and pages before it is saved.
+     * speed and definition, whether comments fly and how, and the episode the
+     * player shows. The router adds the tab and pages before it is saved.
      */
     fun session(): Session {
         val p = player
@@ -162,6 +163,7 @@ class AppModel(
             quality = p.preferredQuality,
             danmaku = p.showDanmaku,
             danmakuSpeed = p.danmakuSpeed,
+            danmakuSettings = p.danmakuSettings,
             player = showing ?: lastPlayer, // not reopened yet, it stays for the window to reopen
         )
     }

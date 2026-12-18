@@ -102,6 +102,45 @@ class DanmakuTest {
         assertTrue(10_000 < f.leave)
     }
 
+    /** Untouched, the settings let every comment fly as it came. */
+    @Test
+    fun allFlyUntilSet() {
+        val comments = listOf(Comment("哈哈", 2000), Comment("哈哈", 0), Comment("好看", 1000))
+        assertEquals(comments, DanmakuSettings().flying(comments))
+    }
+
+    /** A comment with a blocked word in it doesn't fly, whatever the capitals. */
+    @Test
+    fun blockedWords() {
+        assertEquals(listOf("剧透", "ABC", "666"), DanmakuSettings.words("  剧透 ABC，666,剧透、\n"))
+        assertTrue(DanmakuSettings.words(" ， ").isEmpty())
+
+        val comments = listOf("前方剧透", "好看", "abcd", "66", "1666")
+        val flying = DanmakuSettings(blocked = listOf("剧透", "ABC", "666")).flying(comments.map { Comment(it, 0) })
+        assertEquals(listOf("好看", "66"), flying.map { it.text })
+    }
+
+    /**
+     * Merged, the same words within 10 seconds of the first fly once, then,
+     * with how many said them; later ones start over. The pages of comments
+     * may overlap in time, so the order they came in doesn't matter.
+     */
+    @Test
+    fun mergesTheSameWords() {
+        val comments = listOf(
+            Comment("哈哈", 9_999),
+            Comment("哈哈", 0),
+            Comment("哈哈哈", 100), // not the same
+            Comment("哈哈", 10_000), // too late for the first: one of its own, with the next
+            Comment("哈哈", 19_999),
+            Comment("哈哈", 20_000), // alone
+            Comment("广告", 50),
+            Comment("广告", 60),
+        )
+        val flying = DanmakuSettings(merge = true, blocked = listOf("广告")).flying(comments)
+        assertEquals(listOf(Comment("哈哈 ×2", 0), Comment("哈哈哈", 100), Comment("哈哈 ×2", 10_000), Comment("哈哈", 20_000)), flying)
+    }
+
     /**
      * An episode's comments come a stretch at a time, past stretches with
      * none, each once and on one line; starting the episode again asks for
