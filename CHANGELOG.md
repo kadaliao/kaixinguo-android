@@ -4,6 +4,8 @@
 
 ## [未发布]
 
+## [0.13.0] - 2026-12-19
+
 ### 新增
 
 - 手机上的弹幕设置（进度条下方的弹幕按钮）可以调字号、字体粗细和不透明度，合并 10 秒内重复的弹幕（显示成「哈哈 ×3」），还可以按关键词屏蔽弹幕。下次打开还会记住
@@ -11,7 +13,7 @@
 ### 变更
 
 - 手机播放时不再弹出顶部的系统状态栏。点一下画面，时间和电量显示在右上角，跟着按钮一起隐去；需要状态栏时，从屏幕顶部往下滑
-- 手机上在「选集」里点「第 X 季」，只列出这一季的分集，点了集数才开始播放；关掉面板，原来那集接着放
+- 手机上在「选集」里点「第 X 季」，只列出这一季的分集，点了集数才开始播放。直接关掉面板，原来那集接着放。分集列表加载失败时，可以在面板里重试或切换到别的季
 - 手机上「⋯」里不再重复放弹幕开关，用进度条下方的弹幕按钮。平板和电视的弹幕开关仍在「⋯」里
 
 ## [0.12.0] - 2026-12-14
@@ -183,7 +185,8 @@
 - 投屏只能用系统的屏幕镜像
 - HarmonyOS NEXT（纯血鸿蒙）不能直接安装 APK
 
-[未发布]: https://github.com/kadaliao/kaixinguo-android/compare/v0.12.0...HEAD
+[未发布]: https://github.com/kadaliao/kaixinguo-android/compare/v0.13.0...HEAD
+[0.13.0]: https://github.com/kadaliao/kaixinguo-android/compare/v0.12.0...v0.13.0
 [0.12.0]: https://github.com/kadaliao/kaixinguo-android/compare/v0.11.0...v0.12.0
 [0.11.0]: https://github.com/kadaliao/kaixinguo-android/compare/v0.10.0...v0.11.0
 [0.10.0]: https://github.com/kadaliao/kaixinguo-android/compare/v0.9.1...v0.10.0
