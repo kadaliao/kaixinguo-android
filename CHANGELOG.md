@@ -4,6 +4,8 @@
 
 ## [未发布]
 
+## [0.13.1] - 2026-12-19
+
 ### 变更
 
 - 匿名获取播放地址失败时，播放页会提示稍后重试，并说明多部剧都播不了时可以检查更新或设置自建签名服务
@@ -189,7 +191,8 @@
 - 投屏只能用系统的屏幕镜像
 - HarmonyOS NEXT（纯血鸿蒙）不能直接安装 APK
 
-[未发布]: https://github.com/kadaliao/kaixinguo-android/compare/v0.13.0...HEAD
+[未发布]: https://github.com/kadaliao/kaixinguo-android/compare/v0.13.1...HEAD
+[0.13.1]: https://github.com/kadaliao/kaixinguo-android/compare/v0.13.0...v0.13.1
 [0.13.0]: https://github.com/kadaliao/kaixinguo-android/compare/v0.12.0...v0.13.0
 [0.12.0]: https://github.com/kadaliao/kaixinguo-android/compare/v0.11.0...v0.12.0
 [0.11.0]: https://github.com/kadaliao/kaixinguo-android/compare/v0.10.0...v0.11.0
