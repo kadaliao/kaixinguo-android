@@ -172,8 +172,10 @@ adb shell am start -a android.intent.action.VIEW -d "kaixinguo://search?q=重生
 **能投屏到电视吗？**
 能。播放页顶部点投屏按钮，选你的电视。用的是 DLNA，多数智能电视、电视盒子和投影仪都支持（有的叫「多屏互动」「投屏接收」「DLNA」，可能要在电视上先打开）；不支持 Chromecast 和 AirPlay。视频仍然由手机边下边解密，投屏时手机开一个只有电视知道地址的小服务，电视从它那里取解密后的视频，所以手机和电视要连同一个 Wi-Fi，投屏期间开心果不能被关掉（退到后台、熄屏都可以）。投屏时倍速和 2 倍速按住只对手机有效，电视按正常速度放。找不到电视时，看看手机是不是连着同一个 Wi-Fi、有没有开着 VPN，以及路由器是否开了「AP 隔离」。Android 电视和电视盒子也可以直接装开心果（见[电视](#电视)），不用投屏。
 
-**所有剧都打不开，提示「这一集暂时无法匿名播放」？**
-多半是红果服务端改了签名校验，SDK 的内置签名一时跟不上，要等开心果发新版。等不及的话，可以自己部署一个 [openhongguo-signer](https://github.com/beilunyang/openhongguo/tree/main/signer) 签名服务（做法见[部署签名服务](https://github.com/kadaliao/kaixinguo/blob/main/docs/signer.md)），在「我的」右上角的设置里填上它的地址（如 `https://signer.example.com`）和 token。之后内置签名播不了时，开心果会改用签名服务取播放地址，其他请求不经过它；不需要时把地址清空。开心果不提供公共的签名服务。
+**提示「未能匿名获取播放地址」？**
+没取到播放地址，不代表这一集需要登录。可以稍后点「重试」，或换到前后集和其他剧试试。如果多部剧都播不了，可能是红果改了接口校验，先看看[有没有新版开心果](https://github.com/kadaliao/kaixinguo-android/releases/latest)。
+
+也可以在局域网里的电脑上自己部署一个 [openhongguo-signer](https://github.com/beilunyang/openhongguo/tree/main/signer) 签名服务（做法见[部署签名服务](https://github.com/kadaliao/kaixinguo/blob/main/docs/signer.md)），在「我的」右上角的设置里填上它的地址（如 `https://signer.example.com`）和 token。之后内置签名播不了时，开心果会改用签名服务取播放地址，其他请求不经过它；不需要时把地址清空。开心果不提供公共的签名服务。
 
 **加载失败或者播放卡住？**
 调试版（`./gradlew installDebug`）会把每个请求打印到 logcat：`adb logcat -s kxg sdk`，提 issue 时附上。

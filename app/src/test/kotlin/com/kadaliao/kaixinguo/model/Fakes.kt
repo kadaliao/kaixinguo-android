@@ -69,12 +69,13 @@ class FakeCatalog : Catalog {
 
     override suspend fun shortRank(query: ShortRankQuery) = ShortRanking()
 
-    /** The episodes the server gives, by ID; the others it won't give anonymously. */
+    /** The episodes the server gives, by ID, and why it won't give the others. */
     val playbacks = HashMap<String, PlaybackResult>()
+    var playbackError = ErrorCode.ANONYMOUS_LIMITED
 
     override suspend fun resolvePlayback(episodeId: String): PlaybackResult {
         calls += "resolve:$episodeId"
-        return playbacks[episodeId] ?: throw OpenhongguoException(ErrorCode.ANONYMOUS_LIMITED, "limited")
+        return playbacks[episodeId] ?: throw OpenhongguoException(playbackError, "no playback")
     }
 
     /** The comments on each episode, by ID: a page for each cursor, "" the first. An episode not here has none; a cursor not here fails. */

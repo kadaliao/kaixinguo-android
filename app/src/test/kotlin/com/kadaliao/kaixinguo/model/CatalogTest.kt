@@ -451,16 +451,47 @@ class CatalogTest {
         assertTrue(player.isPresented)
         runCurrent()
         assertEquals(PlayerState.Failed("这一集需要登录才能观看"), player.state)
+        assertFalse("resolve:1e3" in catalog.calls)
 
+        catalog.playbackError = ErrorCode.AUTHENTICATION_REQUIRED
         player.play("1", 1)
         runCurrent()
-        assertEquals(PlayerState.Failed("这一集暂时无法匿名播放，可以稍后再试"), player.state)
+        assertEquals(PlayerState.Failed("这一集需要登录才能观看"), player.state)
+        assertTrue("resolve:1e1" in catalog.calls)
         assertEquals(1, model.history.get("1")?.episode)
         assertTrue(player.hasNext)
         assertFalse(player.hasPrevious)
 
         player.leave()
         assertFalse(player.isPresented)
+    }
+
+    /** An empty playback response need not mean the episode is locked. A retry asks for the address again. */
+    @Test
+    fun retryAfterPlaybackAddressFailure() = runTest {
+        for (code in listOf(ErrorCode.ANONYMOUS_LIMITED, ErrorCode.SIGNATURE_REJECTED)) {
+            val catalog = FakeCatalog().apply { playable("1", 1) }
+            val playback = catalog.playbacks.remove("1e1")!!
+            catalog.playbackError = code
+            val video = FakeVideo()
+            val player = testModel(backgroundScope, catalog, video).player
+            player.play("1", 1)
+            runCurrent()
+            val message = (player.state as PlayerState.Failed).message
+            assertTrue(message.contains("播放地址"))
+            assertTrue(message.contains("重试"))
+            assertTrue(message.contains("检查更新"))
+            assertTrue(message.contains("自建签名服务"))
+            assertFalse(message.contains("登录"))
+            assertNull(video.loaded)
+
+            catalog.playbacks["1e1"] = playback
+            player.retry()
+            runCurrent()
+            assertEquals(2, catalog.calls.count { it == "resolve:1e1" })
+            assertEquals("1e1", video.loaded?.episodeId)
+            assertTrue(video.wantsToPlay)
+        }
     }
 
     /**
