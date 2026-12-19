@@ -98,6 +98,15 @@ fun friendly(error: Throwable?): String {
     return error.message ?: error.toString()
 }
 
+/** Only playback can use a signing service. An empty response alone doesn't mean the episode needs a login. */
+internal fun playbackAddressError(error: Throwable): String {
+    if (error is OpenhongguoException) debugLog { "resolve: ${error.code}" }
+    if (!signingFailed(error)) return friendly(error)
+    return "未能匿名获取播放地址，请稍后重试。\n" +
+        "如果多部剧都播不了，可检查更新，\n" +
+        "或在「我的」里设置自建签名服务。"
+}
+
 /** AppError is a failure the app itself describes. */
 class AppError(override val message: String) : Exception(message)
 

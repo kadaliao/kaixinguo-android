@@ -359,7 +359,8 @@ class Player internal constructor(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                state = PlayerState.Failed(friendly(e))
+                val message = if (result.isFailure) playbackAddressError(e) else friendly(e)
+                state = PlayerState.Failed(message)
                 futures.remove(ep.id) // try afresh next time
             }
         }
