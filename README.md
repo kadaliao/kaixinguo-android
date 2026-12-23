@@ -9,6 +9,11 @@
   红果短剧的极简 Android 客户端，华为手机也能用
 </p>
 
+> [!IMPORTANT]
+> **播不了，提示「未能匿名获取播放地址」（旧版是「这一集暂时无法匿名播放」）？** 这是匿名设备取不到播放地址。请先更新到最新版再试；如果多部剧还是播不了，可以自己部署一个签名服务，再到开心果的设置里填上它的地址和 token。
+>
+> 部署方法：**[部署签名服务](https://github.com/kadaliao/kaixinguo/blob/main/docs/signer.md)**
+
 开心果 Android 是 [开心果](https://github.com/kadaliao/kaixinguo)（macOS）和 [开心果 iOS](https://github.com/kadaliao/kaixinguo-ios) 的 Android 版：没有广告、没有弹窗，打开就是剧。界面用 Jetpack Compose 写成，播放用 Media3 ExoPlayer，支持画中画、锁屏和通知栏控制。不依赖谷歌服务，华为、荣耀、小米、OPPO、vivo 的手机都能装。
 
 ![Android 手机上的推荐、剧集详情和播放](docs/screenshots/phone.webp)
