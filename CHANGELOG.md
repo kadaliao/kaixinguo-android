@@ -4,11 +4,17 @@
 
 ## [未发布]
 
+## [0.13.3] - 2026-12-25
+
+### 修复
+
+- 部分剧集在「清晰度」里选了较低的档位后没有画面。现在不再列出系统放不了的档位（bytevc2），之前选过的档位放不了时，自动改用能放的；一档都放不了时提示重试
+
 ## [0.13.2] - 2026-12-24
 
 ### 修复
 
-- 服务器有时只给系统解不了的视频格式（bytevc2），部分剧集因此没有画面。现在会换一种方式取能放的格式（少数集最高只有 720P），「清晰度」里也不再列出放不了的档位；实在取不到时提示重试
+- 服务器有时只给系统解不了的视频格式（bytevc2），部分剧集因此没有画面。现在会换一种方式取能放的格式，少数集最高只有 720P
 
 ## [0.13.1] - 2026-12-19
 
@@ -197,7 +203,8 @@
 - 投屏只能用系统的屏幕镜像
 - HarmonyOS NEXT（纯血鸿蒙）不能直接安装 APK
 
-[未发布]: https://github.com/kadaliao/kaixinguo-android/compare/v0.13.2...HEAD
+[未发布]: https://github.com/kadaliao/kaixinguo-android/compare/v0.13.3...HEAD
+[0.13.3]: https://github.com/kadaliao/kaixinguo-android/compare/v0.13.2...v0.13.3
 [0.13.2]: https://github.com/kadaliao/kaixinguo-android/compare/v0.13.1...v0.13.2
 [0.13.1]: https://github.com/kadaliao/kaixinguo-android/compare/v0.13.0...v0.13.1
 [0.13.0]: https://github.com/kadaliao/kaixinguo-android/compare/v0.12.0...v0.13.0
