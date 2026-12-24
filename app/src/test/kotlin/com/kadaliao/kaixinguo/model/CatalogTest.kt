@@ -109,6 +109,54 @@ class CatalogTest {
         assertEquals("d", pickStream(upright, near = 720)?.url)
     }
 
+    /**
+     * A stream in bytevc2, which the system can't decode, is never picked nor
+     * offered as a definition, however good; one whose codec isn't said is.
+     */
+    @Test
+    fun picksDecodableStream() {
+        val streams = listOf(
+            Stream(definition = "1080p", codec = "bytevc2", bitrate = 2400, url = "a"),
+            Stream(definition = "720p", codec = "bytevc1", bitrate = 900, url = "b"),
+            Stream(definition = "540p", codec = "h264", bitrate = 700, url = "c"),
+            Stream(definition = "360p", bitrate = 500, url = "d"),
+        )
+        assertEquals("b", pickStream(streams)?.url)
+        assertEquals("b", pickStream(streams, near = 1080)?.url)
+        assertEquals(listOf("b", "c", "d"), playable(streams).map { it.url })
+        assertNull(pickStream(streams.take(1)))
+
+        // Only the best is decodable: a lower pick still gets it.
+        val mixed = listOf(
+            Stream(definition = "360p", codec = "bytevc2", url = "e"),
+            Stream(definition = "720p", codec = "bytevc2", url = "f"),
+            Stream(definition = "1080p", codec = "bytevc1", url = "g"),
+        )
+        assertEquals("g", pickStream(mixed, near = 720)?.url)
+    }
+
+    /** An episode that comes in bytevc2 alone says so; trying again asks the server again, which may answer in another codec. */
+    @Test
+    fun undecodableEpisodeFails() = runTest {
+        val catalog = FakeCatalog().apply { playable("1", 1) }
+        val playback = catalog.playbacks.getValue("1e1")
+        catalog.playbacks["1e1"] = PlaybackResult(
+            playback = Playback(episodeId = "1e1", streams = listOf(Stream(definition = "720p", codec = "bytevc2", url = "https://cdn/1e1.mp4"))),
+        )
+        val video = FakeVideo()
+        val player = testModel(backgroundScope, catalog, video).player
+        player.play("1", 1)
+        runCurrent()
+        assertEquals(PlayerState.Failed("服务器这次只给了系统放不了的视频格式，请重试"), player.state)
+        assertNull(video.loaded)
+
+        catalog.playbacks["1e1"] = playback
+        player.retry()
+        runCurrent()
+        assertEquals(2, catalog.calls.count { it == "resolve:1e1" })
+        assertEquals("1e1", video.loaded?.episodeId)
+    }
+
     @Test
     fun hexKeys() {
         assertEquals(16, hexBytes("00112233445566778899aabbccddeeff").size)

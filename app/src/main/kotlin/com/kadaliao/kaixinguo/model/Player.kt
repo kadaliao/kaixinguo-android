@@ -411,7 +411,10 @@ class Player internal constructor(
      */
     private fun stream(r: PlaybackResult): Triple<Stream, List<String>, ByteArray?> {
         val pb = r.playback
-        val s = pickStream(pb.streams, preferredQuality) ?: throw AppError("这一集没有可以播放的视频")
+        val s = pickStream(pb.streams, preferredQuality) ?: throw AppError(
+            // Asking again may reach an endpoint that answers in another codec.
+            if (pb.streams.any { it.url.isNotBlank() }) "服务器这次只给了系统放不了的视频格式，请重试" else "这一集没有可以播放的视频",
+        )
         if (s.hls || s.dash || pb.audioUrl.isNotEmpty()) throw AppError("暂不支持这种视频格式")
         var key: ByteArray? = null
         if (pb.protected || s.protected) {
@@ -783,8 +786,11 @@ fun pickStream(streams: List<Stream>, near: Int? = null): Stream? {
     return ok.filter { lines(it) <= near }.maxWithOrNull(order) ?: ok.minByOrNull { lines(it) }
 }
 
-/** The streams with somewhere to fetch them from. */
-fun playable(streams: List<Stream>): List<Stream> = streams.filter { it.url.isNotBlank() }
+/** The streams with somewhere to fetch them from, in a codec the system decodes. */
+fun playable(streams: List<Stream>): List<Stream> = streams.filter { it.url.isNotBlank() && decodable(it) }
+
+/** Whether the system decodes the stream's codec. bytevc2, ByteDance's H.266, only its own apps decode. */
+fun decodable(s: Stream): Boolean = !s.codec.equals("bytevc2", ignoreCase = true)
 
 /**
  * A stream's definition, as lines: 720 for "720p", a picture 720 wide and
