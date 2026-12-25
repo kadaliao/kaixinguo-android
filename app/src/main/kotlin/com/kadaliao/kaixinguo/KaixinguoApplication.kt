@@ -2,6 +2,7 @@ package com.kadaliao.kaixinguo
 
 import android.app.Application
 import android.content.pm.ApplicationInfo
+import android.os.Build
 import android.util.Log
 import androidx.compose.runtime.snapshotFlow
 import androidx.media3.datasource.DefaultHttpDataSource
@@ -68,9 +69,12 @@ class KaixinguoApplication : Application() {
             model = AppModel(
                 catalog, filesDir, cacheDir, scope, cast,
                 signerFile = File(noBackupFilesDir, "signer.json"),
+                version = packageManager.getPackageInfo(packageName, 0).versionName.orEmpty(),
+                abis = Build.SUPPORTED_ABIS.toList(),
                 streams = streams,
             ).also { m ->
                 m.artwork = covers::jpeg
+                m.updater.inspect = ::apkProblem
                 // The app opens where the viewer left it: the tab and pages
                 // now, the player as the first window opens. Where they are
                 // goes to disk as it changes, so the next launch finds it

@@ -34,6 +34,9 @@ class AppModel(
     video: Video,
     /** Where the signing service's settings are kept: they hold its token, so out of backups. */
     private val signerFile: File = File(dataDir, "signer.json"),
+    /** The version running, and the processors the device runs code for, to pick a new version's APK. */
+    version: String = "",
+    abis: List<String> = emptyList(),
     streams: Streams,
 ) {
     val history = History(dataDir)
@@ -69,6 +72,8 @@ class AppModel(
     private val series = HashMap<String, SeriesPage>()
 
     val player = Player(this, video, streams)
+
+    val updater = Updater(scope, cacheDir, version, abis)
 
     private val sessions = sessionFile(dataDir)
 
@@ -141,6 +146,7 @@ class AppModel(
         history.flush()
         favorites.flush()
         sessions.flush()
+        updater.flush()
     }
 
     // MARK: - The session

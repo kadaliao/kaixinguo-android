@@ -60,6 +60,8 @@ flowchart LR
 | `model/Session.kt` | 离开应用时在哪：标签页、页面栈、搜索、榜单和日期、倍速和清晰度、弹幕开关和设置、播放页上的那一集 | 无 |
 | `model/Catalog.kt` | 对 SDK 的抽象（测试里换成假的）、错误文案 | `Catalog.swift` |
 | `model/Signer.kt` | 签名服务：播放取址在内置签名失效时改用签名服务、设置的读写和检查 | `signer.go`（macOS） |
+| `model/Update.kt` | 应用内更新：向 GitHub 查新版本、挑 APK、下载和校验 | 无 |
+| `ApkInstaller.kt` | 更新里要用 Android 框架的部分：核对 APK 的包名、版本和签名，打开系统的安装界面和下载页 | 无 |
 | `covers/CoverStore.kt` | 封面：下载、缩小、磁盘缓存、内存缓存 | `CoverStore.swift` |
 | `MainActivity.kt` | 窗口、`kaixinguo://` 链接、画中画、离开时暂停、回来时接着放 | `KaixinguoApp.swift` |
 | `ui/App.kt`、`ui/Router.kt` | 标签页（手机底栏、平板侧栏）、每个标签的页面栈 | `RootView.swift`、`Router.swift` |
@@ -67,7 +69,7 @@ flowchart LR
 | `ui/CatalogScreens.kt` | 推荐、排行榜、新剧上线、搜索、热搜、我的 | `CatalogViews.swift` |
 | `ui/SeriesScreen.kt` | 剧集详情 | `SeriesView.swift` |
 | `ui/PlayerScreen.kt` | 播放页（顶栏、进度条、控件的隐去、手势、亮度和音量、弹幕、播放页里的搜索）、选集面板 | `PlayerScreen.swift` |
-| `ui/Settings.kt` | 设置（「我的」右上角）：签名服务的地址和 token | `settings.go`（macOS） |
+| `ui/Settings.kt` | 设置（「我的」右上角）：版本更新、签名服务的地址和 token | `settings.go`（macOS） |
 
 ## 线程模型
 
@@ -191,6 +193,8 @@ Android 上没有 AirPlay，Chromecast 要谷歌服务，所以投屏用 DLNA（
 | `no_backup/signer.json` | 设置里的签名服务地址和 token，不参与备份；没设时没有 | `AppModel` |
 | `cache/home.json` | 推荐页第一页 | `AppModel` |
 | `cache/covers/` | 封面 JPEG | `CoverStore` |
+| `cache/update.json` | 上次检查更新的时间和 GitHub 的回答 | `Updater` |
+| `cache/updates/` | 下载的新版 APK，装好后下次启动时删掉 | `Updater` |
 
 `history.json` 和 `favorites.json` 的格式与 macOS、iOS 版相同（字段名一样，时间是 RFC 3339），几个版本的文件可以互相读。`JSONStore` 的规则也一样：
 
@@ -212,6 +216,16 @@ Android 上没有 AirPlay，Chromecast 要谷歌服务，所以投屏用 DLNA（
 - 签名服务的客户端用自己的设备文件（`anonymous-signer.json`），保存设置后立刻换上新的客户端，不用重启应用。
 - 保存前先检查：`GET /ready` 要返回 200 和 `"ready":true`，再 `POST /feature-hash`（空请求，带上 token）要返回 400，401 说明 token 不对。检查没过时显示原因，再点一次「仍然保存」照样保存。Android 不允许应用自己用明文的 `http://`，所以填 `http://` 地址时检查不了，但 SDK 自己的连接不受这个限制，保存后照样能用；建议用 `https://`。
 
+## 应用内更新
+
+开心果只在 GitHub Releases 上发布，`Updater`（`AppModel.updater`）从那里找新版本。普通应用不能静默安装，也不弹窗打扰，所以只有检查是自动的，下载和安装都由用户发起：
+
+- **检查**：`MainActivity.onStart` 调 `checkDaily`，距上次检查满 24 小时才请求一次 `releases/latest` 接口，失败时不出声，也等到第二天。调试版的签名和发布的不同，装不上，所以不自动检查。设置里的「检查更新」不受 24 小时限制，失败时说明原因。GitHub 的回答存在 `cache/update.json`，下次启动不用再问也知道有新版本，小圆点还在；装好以后版本号不再比自己新，小圆点就没了。
+- **挑 APK**：按 `Build.SUPPORTED_ABIS` 的顺序找 `kai-xin-guo-<版本>-<abi>.apk`，都没有就用 `universal`。这些文件名、`kai-xin-guo-<版本>.sha256`、`v<版本>` 的标签，以及发布说明里「## 安装」这个标题（它后面的内容不在设置里显示）都是 [releasing.md](releasing.md) 定下的，旧版应用靠它们更新，**不要改**。
+- **下载**：先写到 `cache/updates/` 里的临时文件，SHA-256 和 `.sha256` 文件一致、`apkProblem` 核对过包名、签名和 `versionCode` 以后，才改成 APK 自己的名字；任何一步失败或被取消都删掉。所以那个名字的文件一定是完整的，重新启动后可以直接装。系统安装时也会核对签名，先查一遍是为了说清楚原因。读签名用旧的 `GET_SIGNATURES`，因为 Android 9 读 APK 文件时只认它。
+- **安装**：通过只开放 `cache/updates/` 的 `FileProvider` 把 APK 交给系统的安装界面。没有「安装未知应用」的权限时先打开系统设置，回来后接着装。Android 11 在用户允许的那一刻会结束应用，所以设置对话框开没开用 `rememberSaveable` 记着，回来时 APK 也还在。下载时关掉设置不影响下载，但装不装要再打开设置点「安装」，不会突然跳出安装界面。
+- **退路**：下载失败或安装界面打不开时，可以「打开下载页」；电视或没有浏览器的设备上直接显示网址。
+
 ## 测试
 
 ```sh
@@ -219,7 +233,7 @@ Android 上没有 AirPlay，Chromecast 要谷歌服务，所以投屏用 DLNA（
 ```
 
 - **DLNA 测试**（`playback/DlnaTest.kt`）：设备描述和 SSDP 回应的解析、时间格式、元数据转义、`Range` 的解析，以及在本机起一个假电视，验证 SOAP 命令的写法、chunked 回应和错误说明。
-- **逻辑测试**（`model/CatalogTest.kt`、`model/SessionTest.kt`、`model/DanmakuTest.kt`、`model/SignerTest.kt`）用 `FakeCatalog` 和 `FakeVideo` 代替 SDK 和 ExoPlayer，不联网，用协程测试的虚拟时间跑重试和定时关闭：分页和去重、缓存合并、自动重试、搜索回退和补封面、选季和续播、播放状态、长按倍速、定时关闭、弹幕的加载和分道、观看记录和收藏的读写（包括 Go 写的文件）、离开再回来和重新启动后回到原处、播放在内置签名和签名服务之间的切换、签名服务的检查（在本机起一个假的服务）和设置的保存。
+- **逻辑测试**（`model/CatalogTest.kt`、`model/SessionTest.kt`、`model/DanmakuTest.kt`、`model/SignerTest.kt`、`model/UpdateTest.kt`）用 `FakeCatalog` 和 `FakeVideo` 代替 SDK 和 ExoPlayer，不联网，用协程测试的虚拟时间跑重试和定时关闭：分页和去重、缓存合并、自动重试、搜索回退和补封面、选季和续播、播放状态、长按倍速、定时关闭、弹幕的加载和分道、观看记录和收藏的读写（包括 Go 写的文件）、离开再回来和重新启动后回到原处、播放在内置签名和签名服务之间的切换、签名服务的检查（在本机起一个假的服务）和设置的保存、应用内更新的检查、下载和校验。
 - **解密测试**（`cenc/CencTest.kt`）在测试里从零拼出加密的 MP4（用 JDK 自己的 CTR 模式加密，不拿解密器验证自己），覆盖 senc、子样本、saiz/saio、moov 在文件末尾等情况，整段和任意切片解密结果必须一致。
 
 拿一集真实的加密剧集和 Go 版的输出逐字节比较：

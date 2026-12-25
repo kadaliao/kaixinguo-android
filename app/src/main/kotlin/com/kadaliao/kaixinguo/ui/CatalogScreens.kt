@@ -34,6 +34,8 @@ import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.outlined.RemoveCircleOutline
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.StarOutline
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -51,6 +53,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -275,10 +278,17 @@ fun MineScreen() {
     val model = LocalModel.current
     val watched = model.history.list.take(30)
     val saved = model.favorites.cards
-    var settings by remember { mutableStateOf(false) }
+    // Saved: Android 11 ends the app as the viewer lets it install a new
+    // version, and they come back to the settings to go on.
+    var settings by rememberSaveable { mutableStateOf(false) }
     if (settings) SettingsDialog { settings = false }
     Page("我的", actions = {
-        IconButton(onClick = { settings = true }) { Icon(Icons.Outlined.Settings, contentDescription = "设置") }
+        val update = model.updater.release != null
+        IconButton(onClick = { settings = true }) {
+            BadgedBox(badge = { if (update) Badge() }) {
+                Icon(Icons.Outlined.Settings, contentDescription = if (update) "设置，有新版本" else "设置")
+            }
+        }
     }) {
         CardGrid {
             if (watched.isNotEmpty()) {

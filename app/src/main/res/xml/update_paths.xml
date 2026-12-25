@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- All the system's installer may read of the app's files: a new version's APK. -->
+<paths>
+    <cache-path name="updates" path="updates/" />
+</paths>
