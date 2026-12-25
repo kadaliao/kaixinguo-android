@@ -92,6 +92,8 @@ class MainActivity : ComponentActivity() {
         controller = MediaController.Builder(this, token).buildAsync()
         // Coming back plays on the episode that played as the viewer left.
         app.model?.player?.returnToApp()
+        // A debug build, signed otherwise, can't take the versions released.
+        if (!debuggable) app.model?.updater?.checkDaily()
     }
 
     override fun onStop() {
