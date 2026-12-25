@@ -20,8 +20,8 @@ android {
         // Android 9: the first that decodes the CDN's HEIC covers.
         minSdk = 28
         targetSdk = 36
-        versionCode = 22
-        versionName = "0.13.3"
+        versionCode = 23
+        versionName = "0.14.0"
     }
 
     signingConfigs {

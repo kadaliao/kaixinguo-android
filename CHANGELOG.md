@@ -4,6 +4,8 @@
 
 ## [未发布]
 
+## [0.14.0] - 2026-12-25
+
 ### 新增
 
 - 可以在应用里更新了：开心果每天最多检查一次新版本，有新版时「我的」右上角的设置图标上出现小圆点。在设置的「版本更新」里点「下载并安装」，再在系统的安装界面确认，观看记录和收藏都会保留。也可以随时点「检查更新」。更新从 GitHub 下载；安装时系统会要求允许开心果安装应用
@@ -207,7 +209,8 @@
 - 投屏只能用系统的屏幕镜像
 - HarmonyOS NEXT（纯血鸿蒙）不能直接安装 APK
 
-[未发布]: https://github.com/kadaliao/kaixinguo-android/compare/v0.13.3...HEAD
+[未发布]: https://github.com/kadaliao/kaixinguo-android/compare/v0.14.0...HEAD
+[0.14.0]: https://github.com/kadaliao/kaixinguo-android/compare/v0.13.3...v0.14.0
 [0.13.3]: https://github.com/kadaliao/kaixinguo-android/compare/v0.13.2...v0.13.3
 [0.13.2]: https://github.com/kadaliao/kaixinguo-android/compare/v0.13.1...v0.13.2
 [0.13.1]: https://github.com/kadaliao/kaixinguo-android/compare/v0.13.0...v0.13.1
