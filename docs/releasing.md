@@ -24,6 +24,17 @@ p="$(security find-generic-password -s kaixinguo-android-keystore -w)"
 
 没有 `keystore.properties` 时，release 包用调试密钥签名，只适合自己装着用。
 
+## 不能改的命名
+
+从 0.14.0 起，应用会自己到 GitHub Release 上找新版本（见 [architecture.md](architecture.md#应用内更新)）。查找的规则写在用户已经装好的应用里，发版时改了下面任何一项，他们就收不到更新或装不上，只能手动下载：
+
+- **标签**：`v<版本>`，比如 `v0.14.0`。要发成正式的 Release，草稿和预发布版（pre-release）应用看不到。
+- **APK**：`kai-xin-guo-<版本>-<abi>.apk`，其中 `universal` 每次都要有，找不到对应处理器的包时用它。
+- **校验文件**：`kai-xin-guo-<版本>.sha256`，缺了它应用不会安装。
+- **发布说明**：「安装」一节的标题写成 `## 安装`，应用里只显示它前面的内容。
+- **包名、签名和 `versionCode`**：包名和签名要和以前一样，`versionCode` 每次都要变大。
+- **仓库地址**：应用固定去 `kadaliao/kaixinguo-android` 找。
+
 ## 每次发版
 
 1. 在 `app/build.gradle.kts` 里把 `versionCode` 加一，`versionName` 改成新版本号。
